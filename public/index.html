@@ -156,6 +156,9 @@ textarea{resize:vertical;line-height:1.5}
 .badge{margin-inline-start:auto;font-size:12px;font-weight:700;padding:3px 9px;border-radius:99px}
 .badge.hot{background:color-mix(in srgb,var(--hot) 14%,transparent);color:var(--hot)}
 .badge.ok{background:color-mix(in srgb,var(--ok) 14%,transparent);color:var(--ok)}
+.badge.warn{background:light-dark(#fff1cc,#3a2e08);color:light-dark(#8a5a00,#ffd36b)}
+.badge.wait{background:var(--soft);color:var(--mute)}
+.hint{margin:0;font-size:13px;color:light-dark(#8a5a00,#ffd36b);background:light-dark(#fff7e0,#2a2310);padding:8px 10px;border-radius:10px}
 .err{margin:0;font-size:13px;color:var(--hot)}
 .unit{margin:0;font-weight:700}
 .body{margin:0;white-space:pre-line;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;font-size:15px}
@@ -179,6 +182,7 @@ pre.tpl{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:1
   <div class="shb">
     <div class="sp"><h4 id="stuName"></h4><p id="stuSub"></p><p id="stuPar"></p></div>
     <p class="memo" id="stuMemo" hidden></p>
+    <p class="hint" id="stuHint" hidden>최근 안내가 카카오톡이 아닌 문자로 갔습니다. 학부모님이 카톡을 쓰지 않거나, 카톡에 등록된 번호가 저장된 번호와 다를 수 있습니다.</p>
     <button class="btn pri big" id="newRec">오늘 학습 기록하기</button>
     <div class="trend" id="trend" hidden><h5>최근 테스트 정답률 (%)</h5><div class="tbs" id="trendBars"></div></div>
     <div class="hh"><h5>학습 기록</h5><span class="small" id="hCount"></span></div>
@@ -377,8 +381,15 @@ const hasScore=r=>r.score!==null&&r.score!==undefined&&r.score!=='';
 const cmpRec=(a,b)=>(b.date||'').localeCompare(a.date||'')||(b.createdAt||0)-(a.createdAt||0);
 const findRec=id=>recs.find(r=>r.id===id)||pending.find(r=>r.id===id);
 const upsert=r=>{for(const l of [recs,pending]){const i=l.findIndex(x=>x.id===r.id);if(i>-1)l[i]=r}if(r.sent)pending=pending.filter(x=>x.id!==r.id)};
+const dState=r=>r.delivery&&r.delivery.state;
 function badge(r){
-  if(r.sent)return `<span class="badge ok">${r.sendMethod==='alimtalk'?'알림톡':'전송'} ${esc(fmtTs(r.sentAt))}</span>`;
+  if(r.sent&&r.sendMethod==='alimtalk'){
+    const st=dState(r),t=esc(fmtTs(r.sentAt));
+    if(st==='kakao')return `<span class="badge ok">카톡 도착 ${t}</span>`;
+    if(st==='sms')return `<span class="badge warn">문자로 도착 ${t}</span>`;
+    return `<span class="badge wait">발송 중 ${t}</span>`;
+  }
+  if(r.sent)return `<span class="badge ok">전송 ${esc(fmtTs(r.sentAt))}</span>`;
   if(r.sendStatus==='failed')return '<span class="badge hot">발송 실패</span>';
   return '<span class="badge hot">미전송</span>';
 }
@@ -389,6 +400,7 @@ function recCard(r,withName){
   return `<article class="rec">
   <div class="rh">${withName?`<button class="lnk" data-act="stu" data-id="${esc(r.studentId)}">${esc(nm)}</button>`:''}<b>${esc(fmtD(r.date))}</b>${r.subj?`<span class="tag">${esc(r.subj)}</span>`:''}${badge(r)}</div>
   ${!r.sent&&r.sendStatus==='failed'&&r.sendError?`<p class="err">${esc(r.sendError)}</p>`:''}
+  ${r.sent&&dState(r)==='sms'?`<p class="hint">카카오톡으로 못 받아 문자로 갔습니다${r.delivery.reason?` (${esc(r.delivery.reason)})`:''}.</p>`:''}
   ${r.unit?`<p class="unit">${esc(r.unit)}</p>`:''}${r.body?`<p class="body">${esc(r.body)}</p>`:''}
   ${chips.length?`<div class="rf">${chips.map(x=>`<span>${esc(x)}</span>`).join('')}</div>`:''}
   <div class="ra"><button class="btn kk" data-act="msg" data-id="${esc(r.id)}">${cfg.alimtalk&&!r.sent?'카톡 보내기':'카톡 문구'}</button><button class="btn" data-act="redit" data-id="${esc(r.id)}">수정</button><button class="btn ghost" data-act="rdel" data-id="${esc(r.id)}">삭제</button></div>
@@ -411,6 +423,8 @@ function renderStuHead(){
 }
 function renderHist(){
   const l=recs.slice().sort(cmpRec);
+  const lastAlim=l.find(r=>r.sent&&r.sendMethod==='alimtalk'&&(dState(r)==='kakao'||dState(r)==='sms'));
+  $('#stuHint').hidden=!(lastAlim&&dState(lastAlim)==='sms');
   $('#hCount').textContent=l.length?`${l.length}건`:'';
   const tests=l.filter(r=>hasScore(r)&&r.max).slice(0,8).reverse();
   $('#trend').hidden=tests.length<2;
@@ -472,7 +486,10 @@ function msgActs(){
   const r=msgRec,s=students.find(x=>x.id===r.studentId)||{},a=$('#msgActs'),h=$('#msgHelp');
   if(cfg.alimtalk){
     const ok=phoneOk(s.phone);
-    if(r.sent&&r.sendMethod==='alimtalk'){h.textContent=`${fmtTs(r.sentAt)}에 알림톡으로 보냈습니다.`;a.innerHTML='<button class="btn big" data-m="copy">문구 복사</button><button class="btn big" data-m="resend">다시 보내기</button>'}
+    if(r.sent&&r.sendMethod==='alimtalk'){
+      const st=dState(r);
+      h.textContent=st==='kakao'?`${fmtTs(r.sentAt)}에 보낸 알림톡이 카카오톡으로 도착했습니다.`:st==='sms'?`카카오톡으로 못 받아 같은 내용이 문자로 도착했습니다${r.delivery.reason?' ('+r.delivery.reason+')':''}.`:`${fmtTs(r.sentAt)}에 보냈습니다. 도착 결과를 확인하는 중이며, 보통 1~2분 안에 표시됩니다.`;
+      a.innerHTML=(st==='kakao'||st==='sms'?'':'<button class="btn big" data-m="check">결과 확인</button>')+'<button class="btn big" data-m="copy">문구 복사</button><button class="btn big" data-m="resend">다시 보내기</button>'}
     else{h.textContent=ok?(r.sendStatus==='failed'?'지난 발송 실패: '+(r.sendError||'')+' 다시 보내 보세요.':'카카오 심사를 받은 문구 그대로 학부모 휴대폰으로 갑니다.'):'학부모 휴대폰 번호가 없어 알림톡을 보낼 수 없습니다. 학생 정보에 번호를 넣어 주세요.';
       a.innerHTML=`<button class="btn big" data-m="copy">문구 복사</button><button class="btn kk big" data-m="send" ${ok?'':'disabled'}>카톡 보내기</button>`}
   }else{
@@ -496,6 +513,13 @@ $('#msgActs').addEventListener('click',async e=>{
     if(!ok){const x=$('#msgT');x.focus();x.select();try{ok=document.execCommand('copy')}catch(er){}}
     toast(ok?'복사했습니다. 카카오톡 학부모 채팅방에 붙여넣어 주세요.':'복사가 막혔습니다. 글을 길게 눌러 직접 복사해 주세요.');
   }else if(m==='send')doSend(false);
+  else if(m==='check'){
+    b.disabled=true;b.textContent='확인 중…';
+    try{const r=await api(`/api/records/${msgRec.id}/check`,{method:'POST'});msgRec=r;upsert(r);if(!r.sent&&!pending.some(x=>x.id===r.id))pending.push(r);
+      const st=dState(r);toast(st==='kakao'?'카카오톡으로 도착했습니다.':st==='sms'?'문자로 도착했습니다.':st==='failed'?'도착하지 못했습니다. 전송 대기로 돌려 놓았습니다.':'아직 처리 중입니다. 잠시 뒤 다시 확인해 주세요.');
+      if(st==='failed')close('ovMsg');else msgActs();renderPending();renderHist()}
+    catch(er){fail(er);msgActs()}
+  }
   else if(m==='resend')confirmDlg('알림톡을 다시 보낼까요?','같은 내용이 학부모님께 한 번 더 갑니다.','다시 보내기',()=>doSend(true),false);
   else if(m==='mark'){
     try{const r=await api(`/api/records/${msgRec.id}/mark`,{method:'POST',body:{sent:!msgRec.sent}});msgRec=r;upsert(r);if(!r.sent&&!pending.some(x=>x.id===r.id))pending.push(r);

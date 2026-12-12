@@ -6,6 +6,7 @@ const path = require('path');
 const { Pool } = require('pg');
 const { SolapiMessageService } = require('solapi');
 const T = require('./public/template.js');
+const { classify } = require('./lib/delivery');
 
 const env = process.env;
 const PORT = Number(env.PORT) || 3000;
@@ -121,12 +122,45 @@ async function sendOne(id, force) {
   const stu = await getStudent(rec.studentId);
   try {
     const r = await sendAlimtalk(rec, stu);
-    const out = await patchRecord(id, { sentAt: Date.now(), sendMethod: 'alimtalk', sendStatus: 'ok', sendError: null, groupId: r.groupId, sentTo: r.to }, true);
+    const out = await patchRecord(id, { sentAt: Date.now(), sendMethod: 'alimtalk', sendStatus: 'ok', sendError: null, groupId: r.groupId, sentTo: r.to, delivery: { state: 'pending' } }, true);
+    setTimeout(() => checkDelivery(out).catch(() => {}), 20e3);
     return { id, ok: true, record: out };
   } catch (e) {
     const out = await patchRecord(id, { sendStatus: 'failed', sendError: String(e.message).slice(0, 300), failedAt: Date.now() });
     return { id, ok: false, error: e.message, record: out };
   }
+}
+
+/* ---------- 도착 결과 확인 ---------- */
+// 카톡 도착 / 문자로 대체 도착 / 실패를 솔라피에 물어 기록에 남깁니다.
+async function checkDelivery(rec) {
+  if (!sms || !rec || !rec.groupId) return rec;
+  const res = await sms.getMessages({ groupId: rec.groupId, limit: 20 });
+  const msgs = Object.values((res && res.messageList) || {});
+  const d = classify(msgs, { fallback: !!SOL.from, ageMs: Date.now() - (rec.sentAt || 0) });
+  const delivery = { ...d, checkedAt: Date.now() };
+  if (d.state === 'failed') {
+    // 카톡도 문자도 못 받았으면 다시 '전송 대기'로 돌려 놓습니다.
+    return patchRecord(rec.id, { delivery, sendStatus: 'failed', sendError: '도착 실패: ' + (d.reason || d.code || '사유 미상'), failedAt: Date.now() }, false);
+  }
+  return patchRecord(rec.id, { delivery });
+}
+
+let polling = false;
+async function pollDeliveries() {
+  if (!ALIM_ON || polling) return;
+  polling = true;
+  try {
+    const r = await q(`select * from records
+      where sent and data->>'sendMethod' = 'alimtalk' and data->>'groupId' is not null
+        and coalesce(data->'delivery'->>'state', 'pending') in ('pending', 'unknown')
+        and (data->>'sentAt')::bigint > $1
+      order by (data->>'sentAt')::bigint desc limit 40`, [Date.now() - 3 * 864e5]);
+    for (const row of r.rows) {
+      try { await checkDelivery(recRow(row)); } catch (e) { console.error('도착 결과 확인 실패:', e.message); }
+    }
+  } catch (e) { console.error('도착 결과 확인 오류:', e.message); }
+  finally { polling = false; }
 }
 
 /* ---------- 앱 ---------- */
@@ -240,6 +274,13 @@ app.post('/api/records/:id/send', wrap(async (req, res) => {
   const r = await sendOne(req.params.id, !!(req.body && req.body.force));
   res.status(r.ok ? 200 : r.already ? 409 : 502).json(r);
 }));
+app.post('/api/records/:id/check', wrap(async (req, res) => {
+  if (!ALIM_ON) return res.status(400).json({ error: '알림톡 설정이 아직 끝나지 않았습니다.' });
+  const rec = await getRecord(req.params.id);
+  if (!rec) return res.status(404).json({ error: '기록을 찾을 수 없습니다.' });
+  try { res.json(await checkDelivery(rec)); }
+  catch (e) { res.status(502).json({ error: '솔라피에서 결과를 가져오지 못했습니다. 잠시 후 다시 해 주세요.' }); }
+}));
 app.post('/api/send-batch', wrap(async (req, res) => {
   if (!ALIM_ON) return res.status(400).json({ error: '알림톡 설정이 아직 끝나지 않았습니다.' });
   const ids = Array.isArray(req.body && req.body.ids) ? req.body.ids.slice(0, 300) : [];
@@ -249,16 +290,18 @@ app.post('/api/send-batch', wrap(async (req, res) => {
 }));
 
 /* 엑셀 백업 */
+const DELIVERY_LABEL = { kakao: '카톡 도착', sms: '문자로 도착', pending: '확인 중', unknown: '확인 중', failed: '도착 실패' };
 app.get('/api/export.csv', wrap(async (req, res) => {
   const r = await q(`select r.*, s.data as s from records r left join students s on s.id = r.student_id order by r.date desc, r.created_at desc`);
   const cell = v => { v = v === null || v === undefined ? '' : String(v); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
-  const head = ['날짜', '학생', '학교', '학년', '출결', '과목', '진도', '학습 내용', '테스트', '점수', '만점', '지난 과제', '다음 과제', '수업 태도', '선생님 코멘트', '작성 강사', '전송', '전송 방식', '전송 시각'];
+  const head = ['날짜', '학생', '학교', '학년', '출결', '과목', '진도', '학습 내용', '테스트', '점수', '만점', '지난 과제', '다음 과제', '수업 태도', '선생님 코멘트', '작성 강사', '전송', '전송 방식', '전송 시각', '도착 결과'];
   const lines = [head.join(',')];
   for (const row of r.rows) {
     const d = row.data, s = row.s || {};
     const at = d.sentAt ? new Date(d.sentAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) : '';
     lines.push([row.date, s.name || d.studentName, s.school, s.grade, d.att, d.subj, d.unit, d.body, d.testName, d.score, d.max, d.hw, d.next, d.mood, d.cmt, d.teacher,
-      row.sent ? '완료' : '미전송', d.sendMethod === 'alimtalk' ? '알림톡' : d.sendMethod === 'manual' ? '직접' : '', at].map(cell).join(','));
+      row.sent ? '완료' : '미전송', d.sendMethod === 'alimtalk' ? '알림톡' : d.sendMethod === 'manual' ? '직접' : '', at,
+      DELIVERY_LABEL[d.delivery && d.delivery.state] || ''].map(cell).join(','));
   }
   const day = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' });
   res.set('Content-Type', 'text/csv; charset=utf-8');
@@ -270,4 +313,5 @@ app.use(express.static(path.join(__dirname, 'public'), { maxAge: '1h', setHeader
 
 migrate().then(() => {
   app.listen(PORT, () => console.log(`META 시험공부 서버 실행 중: ${PORT} (알림톡 ${ALIM_ON ? '켜짐' : '꺼짐'})`));
+  if (ALIM_ON) { setInterval(pollDeliveries, Number(env.DELIVERY_POLL_MS) || 60e3); setTimeout(pollDeliveries, 5e3); }
 }).catch(e => { console.error('DB 준비 실패:', e); process.exit(1); });
