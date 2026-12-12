@@ -1,0 +1,273 @@
+'use strict';
+/* META 시험공부 — 학습 기록 + 카카오 알림톡 발송 서버 */
+const express = require('express');
+const crypto = require('crypto');
+const path = require('path');
+const { Pool } = require('pg');
+const { SolapiMessageService } = require('solapi');
+const T = require('./public/template.js');
+
+const env = process.env;
+const PORT = Number(env.PORT) || 3000;
+
+if (!env.DATABASE_URL) { console.error('DATABASE_URL 환경변수가 없습니다.'); process.exit(1); }
+if (!env.APP_PASSWORD || env.APP_PASSWORD.length < 6) { console.error('APP_PASSWORD(6자 이상) 환경변수를 설정해 주세요.'); process.exit(1); }
+
+const pool = new Pool({ connectionString: env.DATABASE_URL, ssl: env.PGSSL === '1' ? { rejectUnauthorized: false } : undefined });
+const q = (sql, params) => pool.query(sql, params);
+
+/* ---------- 알림톡 설정 ---------- */
+const SOL = {
+  key: env.SOLAPI_API_KEY, secret: env.SOLAPI_API_SECRET,
+  pfId: env.SOLAPI_PFID, tpl: env.SOLAPI_TEMPLATE_ID,
+  from: (env.SOLAPI_SENDER || '').replace(/\D/g, '')
+};
+const ALIM_ON = !!(SOL.key && SOL.secret && SOL.pfId && SOL.tpl);
+const sms = ALIM_ON ? new SolapiMessageService(SOL.key, SOL.secret) : null;
+
+/* ---------- DB ---------- */
+async function migrate() {
+  await q(`create table if not exists students(
+    id text primary key, data jsonb not null,
+    created_at timestamptz not null default now(), updated_at timestamptz not null default now())`);
+  await q(`create table if not exists records(
+    id text primary key, student_id text not null, date text not null,
+    sent boolean not null default false, data jsonb not null,
+    created_at timestamptz not null default now(), updated_at timestamptz not null default now())`);
+  await q('create index if not exists records_student on records(student_id)');
+  await q('create index if not exists records_unsent on records(sent) where not sent');
+  await q('create index if not exists records_date on records(date)');
+}
+
+const newId = () => crypto.randomBytes(10).toString('hex');
+const str = (v, max = 2000) => (v === null || v === undefined ? '' : String(v)).slice(0, max).trim();
+const num = v => (v === '' || v === null || v === undefined || isNaN(Number(v)) ? null : Number(v));
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function cleanStudent(b) {
+  const d = {};
+  for (const f of ['name', 'school', 'grade', 'cls', 'parent', 'phone', 'kakao']) d[f] = str(b[f], 100);
+  d.memo = str(b.memo, 2000);
+  d.status = ['재원', '휴원', '퇴원'].includes(b.status) ? b.status : '재원';
+  return d;
+}
+function cleanRecord(b) {
+  const d = {};
+  for (const f of ['teacher', 'att', 'subj', 'unit', 'testName', 'hw', 'mood']) d[f] = str(b[f], 200);
+  for (const f of ['body', 'next', 'cmt']) d[f] = str(b[f], 3000);
+  d.score = num(b.score); d.max = num(b.max);
+  d.date = DATE_RE.test(b.date) ? b.date : null;
+  return d;
+}
+const stuRow = r => ({ id: r.id, ...r.data });
+const recRow = r => ({ id: r.id, ...r.data, studentId: r.student_id, date: r.date, sent: r.sent, createdAt: r.created_at && +r.created_at });
+
+async function getStudent(id) { const r = await q('select * from students where id=$1', [id]); return r.rows[0] ? stuRow(r.rows[0]) : null; }
+async function getRecord(id) { const r = await q('select * from records where id=$1', [id]); return r.rows[0] ? recRow(r.rows[0]) : null; }
+async function patchRecord(id, patch, sent) {
+  const r = await q(`update records set data = data || $2::jsonb, sent = coalesce($3, sent), updated_at = now() where id=$1 returning *`,
+    [id, JSON.stringify(patch), sent === undefined ? null : sent]);
+  return r.rows[0] ? recRow(r.rows[0]) : null;
+}
+
+/* ---------- 로그인 ---------- */
+const SECRET = env.SESSION_SECRET || crypto.createHash('sha256').update('meta:' + env.APP_PASSWORD).digest('hex');
+const COOKIE = 'meta_s';
+const DAYS = 180;
+const hmac = v => crypto.createHmac('sha256', SECRET).update(v).digest('hex');
+const makeToken = () => { const exp = String(Date.now() + DAYS * 864e5); return exp + '.' + hmac(exp); };
+function validToken(t) {
+  if (!t) return false;
+  const [exp, sig] = t.split('.');
+  if (!exp || !sig || Number(exp) < Date.now()) return false;
+  const a = Buffer.from(sig), b = Buffer.from(hmac(exp));
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+const readCookie = (req, name) => {
+  const m = (req.headers.cookie || '').split(';').map(s => s.trim()).find(s => s.startsWith(name + '='));
+  return m ? decodeURIComponent(m.slice(name.length + 1)) : '';
+};
+const tries = new Map();
+
+/* ---------- 알림톡 발송 ---------- */
+function phoneOf(stu) { return (stu && stu.phone || '').replace(/\D/g, ''); }
+
+async function sendAlimtalk(rec, stu) {
+  const to = phoneOf(stu);
+  if (!/^01\d{8,9}$/.test(to)) throw new Error('학부모 휴대폰 번호가 없거나 올바르지 않습니다.');
+  const v = T.fit(T.vars(rec, stu));
+  const variables = {};
+  for (const [k, val] of Object.entries(v)) variables['#{' + k + '}'] = val;
+  const msg = { to, kakaoOptions: { pfId: SOL.pfId, templateId: SOL.tpl, variables, disableSms: !SOL.from } };
+  if (SOL.from) msg.from = SOL.from;
+  let res;
+  try { res = await sms.send(msg); }
+  catch (e) {
+    const f = e && e.failedMessageList && e.failedMessageList[0];
+    if (f) throw new Error(`${f.statusMessage} (${f.statusCode})`);
+    const m = String(e && e.message || '');
+    if (/fetch failed|ECONN|ETIMEDOUT|ENOTFOUND/i.test(m)) throw new Error('솔라피 서버에 연결하지 못했습니다. 잠시 후 다시 보내 주세요.');
+    throw new Error(m || '발송에 실패했습니다.');
+  }
+  const failed = (res && res.failedMessageList) || [];
+  if (failed.length) throw new Error(`${failed[0].statusMessage} (${failed[0].statusCode})`);
+  return { groupId: res && res.groupInfo && res.groupInfo.groupId || null, to };
+}
+
+async function sendOne(id, force) {
+  const rec = await getRecord(id);
+  if (!rec) return { id, ok: false, error: '기록을 찾을 수 없습니다.' };
+  if (rec.sent && rec.sendMethod === 'alimtalk' && !force) return { id, ok: false, error: '이미 알림톡으로 보낸 기록입니다.', already: true };
+  const stu = await getStudent(rec.studentId);
+  try {
+    const r = await sendAlimtalk(rec, stu);
+    const out = await patchRecord(id, { sentAt: Date.now(), sendMethod: 'alimtalk', sendStatus: 'ok', sendError: null, groupId: r.groupId, sentTo: r.to }, true);
+    return { id, ok: true, record: out };
+  } catch (e) {
+    const out = await patchRecord(id, { sendStatus: 'failed', sendError: String(e.message).slice(0, 300), failedAt: Date.now() });
+    return { id, ok: false, error: e.message, record: out };
+  }
+}
+
+/* ---------- 앱 ---------- */
+const app = express();
+app.set('trust proxy', 1);
+app.disable('x-powered-by');
+app.use(express.json({ limit: '1mb' }));
+app.use((req, res, next) => { res.set('X-Content-Type-Options', 'nosniff'); res.set('Referrer-Policy', 'same-origin'); next(); });
+
+const wrap = fn => (req, res) => Promise.resolve(fn(req, res)).catch(e => { console.error(e); res.status(500).json({ error: '서버 오류가 발생했습니다.' }); });
+
+app.get('/healthz', (req, res) => res.send('ok'));
+
+app.post('/api/login', (req, res) => {
+  const ip = req.ip, now = Date.now();
+  const t = tries.get(ip) || { n: 0, until: 0 };
+  if (t.until > now) return res.status(429).json({ error: '시도가 너무 많습니다. 15분 뒤에 다시 해 주세요.' });
+  const a = crypto.createHash('sha256').update(String(req.body && req.body.password || '')).digest();
+  const b = crypto.createHash('sha256').update(env.APP_PASSWORD).digest();
+  if (!crypto.timingSafeEqual(a, b)) {
+    t.n += 1; if (t.n >= 10) { t.n = 0; t.until = now + 15 * 60e3; } tries.set(ip, t);
+    return res.status(401).json({ error: '접속 코드가 맞지 않습니다.' });
+  }
+  tries.delete(ip);
+  const secure = req.secure ? '; Secure' : '';
+  res.set('Set-Cookie', `${COOKIE}=${encodeURIComponent(makeToken())}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${DAYS * 86400}${secure}`);
+  res.json({ ok: true });
+});
+app.post('/api/logout', (req, res) => { res.set('Set-Cookie', `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`); res.json({ ok: true }); });
+
+app.use('/api', (req, res, next) => validToken(readCookie(req, COOKIE)) ? next() : res.status(401).json({ error: '로그인이 필요합니다.' }));
+
+app.get('/api/bootstrap', wrap(async (req, res) => {
+  const [s, last, p] = await Promise.all([
+    q('select * from students'),
+    q('select student_id, max(date) as d from records group by student_id'),
+    q('select * from records where not sent order by date desc, created_at desc limit 500')
+  ]);
+  const lastMap = Object.fromEntries(last.rows.map(r => [r.student_id, r.d]));
+  res.json({
+    students: s.rows.map(r => ({ ...stuRow(r), lastRecordAt: lastMap[r.id] || null })),
+    pending: p.rows.map(recRow),
+    config: { alimtalk: ALIM_ON, smsFallback: ALIM_ON && !!SOL.from, template: T.TEMPLATE }
+  });
+}));
+
+/* students */
+app.post('/api/students', wrap(async (req, res) => {
+  const d = cleanStudent(req.body || {}); if (!d.name) return res.status(400).json({ error: '이름을 입력해 주세요.' });
+  const id = newId(); await q('insert into students(id,data) values($1,$2)', [id, d]); res.json({ id, ...d });
+}));
+app.post('/api/students/bulk', wrap(async (req, res) => {
+  const list = Array.isArray(req.body && req.body.students) ? req.body.students.slice(0, 1000) : [];
+  const have = new Set((await q('select data from students')).rows.map(r => (r.data.name || '') + '|' + (r.data.school || '')));
+  let added = 0, skipped = 0;
+  const client = await pool.connect();
+  try {
+    await client.query('begin');
+    for (const raw of list) {
+      const d = cleanStudent(raw); const k = d.name + '|' + d.school;
+      if (!d.name || have.has(k)) { skipped++; continue; }
+      have.add(k); await client.query('insert into students(id,data) values($1,$2)', [newId(), d]); added++;
+    }
+    await client.query('commit');
+  } catch (e) { await client.query('rollback'); throw e; } finally { client.release(); }
+  res.json({ added, skipped });
+}));
+app.put('/api/students/:id', wrap(async (req, res) => {
+  const d = cleanStudent(req.body || {}); if (!d.name) return res.status(400).json({ error: '이름을 입력해 주세요.' });
+  const r = await q('update students set data=$2, updated_at=now() where id=$1 returning *', [req.params.id, d]);
+  if (!r.rows[0]) return res.status(404).json({ error: '학생을 찾을 수 없습니다.' });
+  res.json(stuRow(r.rows[0]));
+}));
+app.delete('/api/students/:id', wrap(async (req, res) => { await q('delete from students where id=$1', [req.params.id]); res.json({ ok: true }); }));
+
+/* records */
+app.get('/api/records', wrap(async (req, res) => {
+  if (!req.query.studentId) return res.status(400).json({ error: 'studentId가 필요합니다.' });
+  const r = await q('select * from records where student_id=$1 order by date desc, created_at desc limit 1000', [req.query.studentId]);
+  res.json(r.rows.map(recRow));
+}));
+app.post('/api/records', wrap(async (req, res) => {
+  const b = req.body || {};
+  const stu = await getStudent(String(b.studentId || ''));
+  if (!stu) return res.status(400).json({ error: '학생을 찾을 수 없습니다.' });
+  const d = cleanRecord(b); if (!d.date) return res.status(400).json({ error: '날짜가 올바르지 않습니다.' });
+  d.studentName = stu.name; d.sendStatus = null;
+  const id = newId();
+  const r = await q('insert into records(id,student_id,date,sent,data) values($1,$2,$3,false,$4) returning *', [id, stu.id, d.date, d]);
+  res.json(recRow(r.rows[0]));
+}));
+app.put('/api/records/:id', wrap(async (req, res) => {
+  const d = cleanRecord(req.body || {}); if (!d.date) return res.status(400).json({ error: '날짜가 올바르지 않습니다.' });
+  const r = await q('update records set data = data || $2::jsonb, date=$3, updated_at=now() where id=$1 returning *', [req.params.id, JSON.stringify(d), d.date]);
+  if (!r.rows[0]) return res.status(404).json({ error: '기록을 찾을 수 없습니다.' });
+  res.json(recRow(r.rows[0]));
+}));
+app.delete('/api/records/:id', wrap(async (req, res) => { await q('delete from records where id=$1', [req.params.id]); res.json({ ok: true }); }));
+
+/* 직접 보낸 경우(복사·붙여넣기) 전송 표시 */
+app.post('/api/records/:id/mark', wrap(async (req, res) => {
+  const sent = !!(req.body && req.body.sent);
+  const out = await patchRecord(req.params.id, sent ? { sentAt: Date.now(), sendMethod: 'manual', sendStatus: 'ok', sendError: null } : { sentAt: null, sendMethod: null, sendStatus: null }, sent);
+  if (!out) return res.status(404).json({ error: '기록을 찾을 수 없습니다.' });
+  res.json(out);
+}));
+
+/* 알림톡 발송 */
+app.post('/api/records/:id/send', wrap(async (req, res) => {
+  if (!ALIM_ON) return res.status(400).json({ error: '알림톡 설정이 아직 끝나지 않았습니다.' });
+  const r = await sendOne(req.params.id, !!(req.body && req.body.force));
+  res.status(r.ok ? 200 : r.already ? 409 : 502).json(r);
+}));
+app.post('/api/send-batch', wrap(async (req, res) => {
+  if (!ALIM_ON) return res.status(400).json({ error: '알림톡 설정이 아직 끝나지 않았습니다.' });
+  const ids = Array.isArray(req.body && req.body.ids) ? req.body.ids.slice(0, 300) : [];
+  const results = [];
+  for (const id of ids) results.push(await sendOne(String(id), false));
+  res.json({ results, ok: results.filter(r => r.ok).length, failed: results.filter(r => !r.ok).length });
+}));
+
+/* 엑셀 백업 */
+app.get('/api/export.csv', wrap(async (req, res) => {
+  const r = await q(`select r.*, s.data as s from records r left join students s on s.id = r.student_id order by r.date desc, r.created_at desc`);
+  const cell = v => { v = v === null || v === undefined ? '' : String(v); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  const head = ['날짜', '학생', '학교', '학년', '출결', '과목', '진도', '학습 내용', '테스트', '점수', '만점', '지난 과제', '다음 과제', '수업 태도', '선생님 코멘트', '작성 강사', '전송', '전송 방식', '전송 시각'];
+  const lines = [head.join(',')];
+  for (const row of r.rows) {
+    const d = row.data, s = row.s || {};
+    const at = d.sentAt ? new Date(d.sentAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) : '';
+    lines.push([row.date, s.name || d.studentName, s.school, s.grade, d.att, d.subj, d.unit, d.body, d.testName, d.score, d.max, d.hw, d.next, d.mood, d.cmt, d.teacher,
+      row.sent ? '완료' : '미전송', d.sendMethod === 'alimtalk' ? '알림톡' : d.sendMethod === 'manual' ? '직접' : '', at].map(cell).join(','));
+  }
+  const day = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' });
+  res.set('Content-Type', 'text/csv; charset=utf-8');
+  res.set('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent('META시험공부_기록_' + day + '.csv')}`);
+  res.send('﻿' + lines.join('\r\n'));
+}));
+
+app.use(express.static(path.join(__dirname, 'public'), { maxAge: '1h', setHeaders: (res, p) => { if (p.endsWith('.html')) res.set('Cache-Control', 'no-cache'); } }));
+
+migrate().then(() => {
+  app.listen(PORT, () => console.log(`META 시험공부 서버 실행 중: ${PORT} (알림톡 ${ALIM_ON ? '켜짐' : '꺼짐'})`));
+}).catch(e => { console.error('DB 준비 실패:', e); process.exit(1); });

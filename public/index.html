@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>META 시험공부</title>
+<meta name="theme-color" content="#1d4fe0">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="META 시험공부">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0c1222);--soft:light-dark(#f2f4f9,#161e33);--card:light-dark(#fff,#131a2d);--ink:light-dark(#111827,#e8ecf6);--mute:light-dark(#5a6378,#9aa3b8);--line:light-dark(#e1e5ee,#283250);--brand:light-dark(#1d4fe0,#6086ff);--on:light-dark(#fff,#07102a);--hot:light-dark(#d93a22,#ff7a62);--ok:light-dark(#0f7a4b,#4fd39a);--kk:#fee500}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+a{color:var(--brand)}
+:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
+[hidden]{display:none!important}
+.wrap{max-width:720px;margin:0 auto}
+.btn{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-weight:700;font-size:15px;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;color:var(--ink)}
+.btn.pri{background:var(--brand);color:var(--on);border-color:transparent}
+.btn.kk{background:var(--kk);color:#1d1a00;border-color:transparent}
+.btn.ghost{background:transparent;color:var(--mute)}
+.btn.big{width:100%;min-height:54px;font-size:17px}
+.btn:disabled{opacity:.5}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.band{background:var(--brand);color:var(--on);padding:max(14px,env(safe-area-inset-top)) 16px 18px}
+.top{display:flex;align-items:flex-start;gap:8px}
+.brand{flex:1;font-weight:900;font-size:clamp(28px,7vw,36px);line-height:1.05;letter-spacing:-.02em}
+.brand small{display:block;font-size:13px;font-weight:500;opacity:.85;letter-spacing:0;margin-top:6px}
+.alim{flex:none;font-size:12px;font-weight:700;padding:4px 10px;border-radius:99px;background:rgb(255 255 255/.18);margin-top:4px}
+.alim.on{background:var(--kk);color:#1d1a00}
+.sbox{margin-top:16px;position:relative}
+.sbox input#q{width:100%;height:54px;min-height:54px;border:0;border-radius:14px;padding:0 16px 0 48px;font-size:17px;background:var(--bg);color:var(--ink)}
+.sbox svg{position:absolute;left:16px;top:16px;width:22px;height:22px;fill:none;stroke:var(--mute);stroke-width:2.2}
+.stat{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:12px;font-size:14px;opacity:.95}
+.stat b{font-size:18px;font-weight:900}
+</style>
+<header class="band"><div class="wrap">
+  <div class="top"><div class="brand">META 시험공부<small>메타과학학원 학습 기록</small></div><span class="alim" id="alimTag" hidden></span></div>
+  <div class="sbox"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="q" type="search" placeholder="학생 이름 · 초성(ㄱㅁㅌ) · 학교" autocomplete="off" enterkeyhint="search"></div>
+  <div class="stat"><span>재원 <b id="stN">–</b>명</span><span>카톡 전송 대기 <b id="stP">–</b>건</span><span id="stToday"></span></div>
+</div></header>
+
+<style>
+main{padding:4px 16px calc(100px + env(safe-area-inset-bottom))}
+.vh{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:20px 0 10px;flex-wrap:wrap}
+h2{font-size:20px;margin:0;font-weight:800}
+.mute{color:var(--mute);font-size:14px;margin:0 0 12px}
+.note{margin-top:14px;padding:12px 14px;border-radius:12px;background:light-dark(#fff4e5,#2a2010);color:light-dark(#8a4b00,#ffc777);font-size:14px}
+.list{display:grid;gap:8px}
+.item{display:flex;align-items:center;gap:12px;width:100%;text-align:start;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--card);min-height:66px}
+.item:active{background:var(--soft)}
+.av{flex:none;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--brand) 14%,transparent);color:var(--brand);font-weight:900;font-size:17px}
+.it{flex:1;display:grid}.it b{font-size:17px}.it small{color:var(--mute);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meta{flex:none;font-size:13px;color:var(--mute);text-align:end;display:grid}.meta em{font-style:normal;color:var(--hot);font-weight:700}
+.empty{padding:28px 12px;text-align:center;color:var(--mute);display:grid;gap:12px;justify-items:center}
+.empty p{margin:0}
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.chk{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mute);min-height:44px;font-weight:500}
+.chk input{width:20px;height:20px;accent-color:var(--brand)}
+.tip{margin-top:20px;font-size:13px;color:var(--mute);line-height:1.6}
+</style>
+<main class="wrap">
+  <div id="note" class="note" hidden></div>
+
+  <section id="v-students">
+    <div class="vh"><h2>학생 선택</h2><span id="sCount" class="mute" style="margin:0"></span></div>
+    <div id="sList" class="list"><p class="empty">학생 목록을 불러오는 중…</p></div>
+  </section>
+
+  <section id="v-send" hidden>
+    <div class="vh"><h2>카톡 전송 대기</h2><button class="btn kk" id="sendAll" hidden>모두 보내기</button></div>
+    <p class="mute" id="sendHelp"></p>
+    <div id="pList" class="list"></div>
+  </section>
+
+  <section id="v-manage" hidden>
+    <div class="vh"><h2>학생 관리</h2><button class="btn pri" data-act="add-stu">학생 추가</button></div>
+    <div class="tools">
+      <button class="btn" id="bulkBtn">엑셀 명단 붙여넣기</button>
+      <a class="btn" href="/api/export.csv">기록 엑셀 백업</a>
+      <button class="btn" id="setBtn">알림톡 문구 보기</button>
+      <label class="chk"><input type="checkbox" id="showAll">휴원·퇴원 포함</label>
+    </div>
+    <div id="mList" class="list"></div>
+    <p class="tip">선생님들은 이 주소와 접속 코드로 들어오면 같은 명단과 기록을 함께 씁니다. 휴대폰 브라우저 메뉴의 ‘홈 화면에 추가’로 앱처럼 쓸 수 있습니다. <button class="btn ghost" id="logout" style="min-height:32px;padding:0 6px;font-size:13px">로그아웃</button></p>
+  </section>
+</main>
+
+<style>
+.tabs{position:fixed;inset:auto 0 0;display:grid;grid-template-columns:repeat(3,1fr);background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+.tabs button{border:0;background:none;display:grid;justify-items:center;gap:2px;padding:8px 0 10px;font-size:12px;color:var(--mute);position:relative;min-height:58px}
+.tabs svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.tabs [aria-current=page]{color:var(--brand);font-weight:700}
+.bd{position:absolute;top:4px;left:calc(50% + 6px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--hot);color:#fff;font-size:11px;font-weight:700;line-height:18px}
+</style>
+<nav class="tabs">
+  <button data-v="students"><svg viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>학습 기록</button>
+  <button data-v="send"><svg viewBox="0 0 24 24"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/></svg>전송 대기<span class="bd" id="pBadge" hidden></span></button>
+  <button data-v="manage"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg>학생 관리</button>
+</nav>
+
+<style>
+.ov{position:fixed;inset:0;z-index:10;background:rgb(8 12 28/.5);display:flex;align-items:flex-end;justify-content:center}
+.sh{background:var(--bg);width:100%;max-width:720px;max-height:94dvh;border-radius:20px 20px 0 0;display:flex;flex-direction:column;animation:up .2s ease-out}
+.sh.full{height:100dvh;max-height:none;border-radius:0}
+.sh.full .shh{padding-top:max(12px,env(safe-area-inset-top))}
+@media(min-width:760px){.ov{align-items:center}.sh{border-radius:20px;max-height:90dvh}.sh.full{height:90dvh;border-radius:20px}}
+@keyframes up{from{transform:translateY(24px);opacity:.6}}
+.shh{display:flex;align-items:center;gap:8px;padding:10px 8px 10px 18px;border-bottom:1px solid var(--line)}
+.shh h3{flex:1;margin:0;font-size:18px}
+.x{width:44px;height:44px;border:0;background:none;font-size:28px;line-height:1;color:var(--mute);border-radius:12px}
+.shb{overflow-y:auto;padding:16px 18px calc(20px + env(safe-area-inset-bottom));display:grid;gap:14px;align-content:start}
+label,fieldset{display:grid;gap:6px;font-size:14px;font-weight:700;color:var(--mute);border:0;margin:0;padding:0}
+legend{padding:0;margin-bottom:6px}
+input:not([type=checkbox]),select,textarea{width:100%;min-height:48px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:16px;font-weight:400;background:var(--card);color:var(--ink)}
+textarea{resize:vertical;line-height:1.5}
+.row2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.row3{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr);gap:8px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{min-height:44px;padding:0 14px;border-radius:99px;border:1px solid var(--line);background:var(--card);font-size:15px;font-weight:500;color:var(--ink)}
+.seg [aria-pressed=true]{background:var(--brand);color:var(--on);border-color:transparent;font-weight:700}
+.foot{position:sticky;bottom:calc(-20px - env(safe-area-inset-bottom));background:var(--bg);padding:8px 0 4px}
+.who{font-size:15px;font-weight:700;color:var(--ink);background:var(--soft);padding:10px 12px;border-radius:10px}
+.sp{display:grid;gap:4px}
+.sp h4{margin:0;font-size:32px;font-weight:900;line-height:1.1;letter-spacing:-.02em}
+.sp p{margin:0;color:var(--mute);font-size:14px}
+.memo{background:var(--soft);padding:10px 12px;border-radius:10px;font-size:14px;white-space:pre-line;margin:0}
+.trend{border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.trend h5{margin:0 0 8px;font-size:14px;color:var(--mute)}
+.tbs{display:flex;gap:8px;align-items:stretch;height:120px}
+.tb{flex:1;display:grid;grid-template-rows:auto 1fr auto;justify-items:center;gap:3px;font-size:12px}
+.tbar{width:100%;max-width:30px;background:var(--soft);border-radius:6px;display:flex;align-items:flex-end;overflow:hidden}
+.tbar i{display:block;width:100%;background:var(--brand);border-radius:6px}
+.tv{font-weight:700}.tl{color:var(--mute)}
+.hh{display:flex;justify-content:space-between;align-items:baseline;margin-top:6px}
+.hh h5{margin:0;font-size:16px}
+.rec{border:1px solid var(--line);border-radius:14px;padding:14px;background:var(--card);display:grid;gap:8px}
+.rh{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
+.rh b{font-size:15px}
+.lnk{border:0;background:none;padding:0;font-weight:900;font-size:17px;color:var(--brand);min-height:32px}
+.tag{font-size:12px;padding:2px 8px;border-radius:99px;background:var(--soft);color:var(--mute)}
+.badge{margin-inline-start:auto;font-size:12px;font-weight:700;padding:3px 9px;border-radius:99px}
+.badge.hot{background:color-mix(in srgb,var(--hot) 14%,transparent);color:var(--hot)}
+.badge.ok{background:color-mix(in srgb,var(--ok) 14%,transparent);color:var(--ok)}
+.err{margin:0;font-size:13px;color:var(--hot)}
+.unit{margin:0;font-weight:700}
+.body{margin:0;white-space:pre-line;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;font-size:15px}
+.rf{display:flex;flex-wrap:wrap;gap:6px}.rf span{font-size:13px;color:var(--mute);background:var(--soft);padding:2px 8px;border-radius:8px}
+.ra{display:flex;gap:8px;flex-wrap:wrap}.ra .btn{padding:0 14px;font-size:14px}
+.to{font-size:15px;background:var(--soft);padding:10px 12px;border-radius:10px;line-height:1.6}
+#msgT{min-height:320px;font-size:15px;line-height:1.65}
+.acts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.small{font-size:13px;color:var(--mute);margin:0;font-weight:400}
+pre.tpl{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:10px;font:14px/1.6 "Noto Sans KR",sans-serif;margin:0}
+#ovDlg,#ovLogin{align-items:center}
+.dlg{max-width:420px;border-radius:20px;margin:16px}
+.dlg .shb{padding-bottom:18px}
+.dlg p{margin:0;color:var(--mute)}
+#ovLogin{background:var(--brand)}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(86px + env(safe-area-inset-bottom));z-index:50;background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:12px;font-size:14px;width:max-content;max-width:min(92vw,520px);box-shadow:0 8px 24px rgb(0 0 0/.25)}
+</style>
+
+<div class="ov" id="ovStu" hidden><div class="sh full">
+  <div class="shh"><h3>학생 기록</h3><button class="btn" id="stuEdit">정보 수정</button><button class="x" data-close aria-label="닫기">×</button></div>
+  <div class="shb">
+    <div class="sp"><h4 id="stuName"></h4><p id="stuSub"></p><p id="stuPar"></p></div>
+    <p class="memo" id="stuMemo" hidden></p>
+    <button class="btn pri big" id="newRec">오늘 학습 기록하기</button>
+    <div class="trend" id="trend" hidden><h5>최근 테스트 정답률 (%)</h5><div class="tbs" id="trendBars"></div></div>
+    <div class="hh"><h5>학습 기록</h5><span class="small" id="hCount"></span></div>
+    <div class="list" id="hist"></div>
+  </div>
+</div></div>
+
+<div class="ov" id="ovSF" hidden><div class="sh">
+  <div class="shh"><h3 id="sfTitle">학생 추가</h3><button class="x" data-close aria-label="닫기">×</button></div>
+  <form class="shb" id="sf">
+    <label>이름 *<input id="sName" required autocomplete="off"></label>
+    <div class="row2"><label>학교<input id="sSchool" placeholder="예: 보문고"></label><label>학년<select id="sGrade"></select></label></div>
+    <div class="row2"><label>반<input id="sCls" placeholder="예: 고1 통합과학 A"></label><label>상태<select id="sStatus"><option>재원</option><option>휴원</option><option>퇴원</option></select></label></div>
+    <div class="row2"><label>학부모 호칭<input id="sPar" placeholder="예: 어머님"></label><label>학부모 휴대폰<input id="sPhone" type="tel" inputmode="tel" placeholder="010-0000-0000"></label></div>
+    <label>카톡방 이름<input id="sKakao" placeholder="직접 보낼 때 찾을 이름"></label>
+    <label>메모<textarea id="sMemo" rows="2" placeholder="목표 대학, 약한 단원 등"></textarea></label>
+    <p class="small">알림톡은 ‘학부모 휴대폰’ 번호로 갑니다.</p>
+    <div class="foot"><button type="submit" class="btn pri big">저장</button></div>
+    <button type="button" class="btn ghost" id="sDel" hidden>학생 삭제</button>
+  </form>
+</div></div>
+
+<div class="ov" id="ovRec" hidden><div class="sh">
+  <div class="shh"><h3 id="recTitle">학습 기록</h3><button class="x" data-close aria-label="닫기">×</button></div>
+  <form class="shb" id="recF">
+    <div class="who" id="recWho"></div>
+    <div class="row2"><label>날짜<input type="date" id="rDate" required></label><label>작성 강사<input id="rTeacher" placeholder="예: 민원장"></label></div>
+    <fieldset><legend>출결</legend><div class="seg" data-f="att"></div></fieldset>
+    <fieldset><legend>과목</legend><div class="seg" data-f="subj"></div></fieldset>
+    <label>진도 · 단원<input id="rUnit" placeholder="예: Ⅰ-2 물질의 규칙성과 결합"></label>
+    <label>학습 내용<textarea id="rBody" rows="4" placeholder="오늘 다룬 개념, 풀이한 문항, 오답 정리 등"></textarea></label>
+    <fieldset><legend>확인 테스트</legend><div class="row3"><input id="rTest" placeholder="테스트 이름 (선택)"><input id="rScore" type="number" inputmode="decimal" step="any" placeholder="점수"><input id="rMax" type="number" inputmode="decimal" step="any" placeholder="만점"></div></fieldset>
+    <fieldset><legend>지난 과제</legend><div class="seg" data-f="hw"></div></fieldset>
+    <label>다음 과제<textarea id="rNext" rows="2" placeholder="예: 완자 p.42~47, 오답노트"></textarea></label>
+    <fieldset><legend>수업 태도</legend><div class="seg" data-f="mood"></div></fieldset>
+    <label>선생님 코멘트<textarea id="rCmt" rows="3" placeholder="학부모님께 전할 말"></textarea></label>
+    <div class="foot"><button type="submit" class="btn pri big" id="recSave">저장하고 카톡 문구 보기</button></div>
+  </form>
+</div></div>
+
+<div class="ov" id="ovBulk" hidden><div class="sh">
+  <div class="shh"><h3>엑셀 명단 붙여넣기</h3><button class="x" data-close aria-label="닫기">×</button></div>
+  <div class="shb">
+    <p class="small">엑셀에서 아래 순서대로 열을 골라 복사한 뒤 붙여넣으세요. 한 줄에 학생 한 명이며, 쉼표로 구분해도 됩니다. 이름과 학교가 같은 학생은 건너뜁니다.<br><b>이름 · 학교 · 학년 · 반 · 학부모 휴대폰 · 카톡방 이름</b></p>
+    <textarea id="bkT" rows="9" placeholder="김민수	보문고	고1	A반	010-1234-5678	김민수 어머님"></textarea>
+    <p class="small" id="bkInfo"></p>
+    <button class="btn pri big" id="bkGo">명단 저장</button>
+  </div>
+</div></div>
+
+<div class="ov" id="ovSet" hidden><div class="sh">
+  <div class="shh"><h3>알림톡 문구</h3><button class="x" data-close aria-label="닫기">×</button></div>
+  <div class="shb">
+    <p class="small" id="setInfo"></p>
+    <pre class="tpl" id="setTpl"></pre>
+  </div>
+</div></div>
+
+<div class="ov" id="ovMsg" hidden><div class="sh">
+  <div class="shh"><h3>학부모 카톡</h3><button class="x" data-close aria-label="닫기">×</button></div>
+  <div class="shb">
+    <div class="to" id="msgTo"></div>
+    <textarea id="msgT" aria-label="카톡 문구"></textarea>
+    <p class="small" id="msgHelp"></p>
+    <div class="acts" id="msgActs"></div>
+  </div>
+</div></div>
+
+<div class="ov" id="ovDlg" hidden><div class="sh dlg">
+  <div class="shb"><h3 id="dlgT" style="margin:0;font-size:18px"></h3><p id="dlgB"></p>
+  <div class="acts"><button class="btn" data-close>취소</button><button class="btn pri" id="dlgOk"></button></div></div>
+</div></div>
+
+<div class="ov" id="ovLogin" hidden><div class="sh dlg">
+  <form class="shb" id="loginF">
+    <h3 style="margin:0;font-size:24px;font-weight:900">META 시험공부</h3>
+    <p>원장님께 받은 접속 코드를 입력하세요. 이 기기에서는 180일 동안 다시 묻지 않습니다.</p>
+    <input id="loginP" type="password" autocomplete="current-password" placeholder="접속 코드" required>
+    <p class="err" id="loginE"></p>
+    <button class="btn pri big" type="submit">들어가기</button>
+  </form>
+</div></div>
+
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script src="/template.js"></script>
+<script>
+{
+const T=window.MetaTemplate;
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const today=()=>{const d=new Date();return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`};
+const fmtD=T.fmtDate;
+const fmtShort=s=>{if(!s)return'';const p=s.split('-').map(Number);return `${p[1]}/${p[2]}`};
+const fmtTs=t=>{if(!t)return'';const d=new Date(t);return `${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`};
+const ls={get(k,d){try{return localStorage.getItem(k)??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+const CHO='ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
+const cho=s=>[...s].map(c=>{const k=c.charCodeAt(0)-0xAC00;return k>=0&&k<11172?CHO[Math.floor(k/588)]:c}).join('');
+const SEGS={att:['출석','지각','결석','보강'],subj:['통합과학','물리학','화학','생명과학','지구과학','기타'],hw:['완료','일부 완료','미완료','과제 없음'],mood:['매우 좋음','좋음','보통','노력 필요']};
+const GRADES=['','초5','초6','중1','중2','중3','고1','고2','고3','졸업','기타'];
+const phoneOk=p=>/^01\d{8,9}$/.test(String(p||'').replace(/\D/g,''));
+
+let loaded=false,students=[],pending=[],recs=[],cfg={alimtalk:false,template:T.TEMPLATE},cur=null,editRec=null,editStu=null,msgRec=null,dlgCb=null,tt,busy=false;
+
+const toast=m=>{const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>{t.hidden=true},3200)};
+const note=m=>{const n=$('#note');n.textContent=m||'';n.hidden=!m};
+
+/* API */
+async function api(path,opt={}){
+  let r;
+  try{r=await fetch(path,{method:opt.method||'GET',headers:opt.body?{'Content-Type':'application/json'}:{},body:opt.body?JSON.stringify(opt.body):undefined,credentials:'same-origin'})}
+  catch(e){throw {message:'인터넷 연결을 확인해 주세요.'}}
+  const j=await r.json().catch(()=>({}));
+  if(r.status===401&&!path.endsWith('/login')){showLogin();throw {message:'로그인이 필요합니다.',auth:true}}
+  if(!r.ok)throw Object.assign({status:r.status,message:j.error||'요청에 실패했습니다.'},j);
+  return j;
+}
+const fail=e=>{if(!e.auth)toast(e.message||'요청에 실패했습니다.')};
+
+/* overlays */
+const stack=[];
+const open=id=>{$('#'+id).hidden=false;stack.push(id);document.body.style.overflow='hidden'};
+const close=id=>{$('#'+id).hidden=true;const i=stack.lastIndexOf(id);if(i>-1)stack.splice(i,1);if(!stack.length)document.body.style.overflow='';if(id==='ovStu')cur=null};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&stack.length&&stack[stack.length-1]!=='ovLogin')close(stack[stack.length-1])});
+document.querySelectorAll('.ov').forEach(o=>o.addEventListener('click',e=>{if(e.target===o&&o.id!=='ovLogin')close(o.id)}));
+
+/* login */
+function showLogin(){if($('#ovLogin').hidden){open('ovLogin');setTimeout(()=>$('#loginP').focus(),50)}}
+$('#loginF').addEventListener('submit',async e=>{e.preventDefault();$('#loginE').textContent='';
+  try{await api('/api/login',{method:'POST',body:{password:$('#loginP').value}});$('#loginP').value='';close('ovLogin');refresh()}
+  catch(er){$('#loginE').textContent=er.message}});
+$('#logout').addEventListener('click',async()=>{try{await api('/api/logout',{method:'POST'})}catch(e){}showLogin()});
+
+/* routing */
+const VIEWS=['students','send','manage'];
+const route=()=>{const h=location.hash.slice(1);const v=VIEWS.includes(h)?h:'students';VIEWS.forEach(x=>{$('#v-'+x).hidden=x!==v;$(`.tabs [data-v="${x}"]`).setAttribute('aria-current',x===v?'page':'false')})};
+addEventListener('hashchange',()=>{route();scrollTo(0,0)});
+document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>{location.hash=b.dataset.v}));
+route();
+$('#stToday').textContent='오늘 '+fmtD(today());
+
+/* segmented choices */
+document.querySelectorAll('.seg').forEach(s=>{
+  s.innerHTML=SEGS[s.dataset.f].map(v=>`<button type="button" aria-pressed="false" data-v="${v}">${v}</button>`).join('');
+  s.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const on=b.getAttribute('aria-pressed')==='true';s.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed','false'));if(!on)b.setAttribute('aria-pressed','true')});
+});
+const segGet=f=>{const b=document.querySelector(`.seg[data-f="${f}"] [aria-pressed="true"]`);return b?b.dataset.v:''};
+const segSet=(f,v)=>document.querySelectorAll(`.seg[data-f="${f}"] button`).forEach(b=>b.setAttribute('aria-pressed',String(!!v&&b.dataset.v===v)));
+$('#sGrade').innerHTML=GRADES.map(g=>`<option value="${g}">${g||'선택'}</option>`).join('');
+
+/* data load */
+async function refresh(){
+  try{
+    const j=await api('/api/bootstrap');
+    students=j.students;pending=j.pending;cfg=j.config;loaded=true;note('');
+    renderCfg();renderStudents();renderPending();if(cur)renderStuHead();
+  }catch(e){if(!e.auth){loaded=true;note('서버에 연결할 수 없습니다. '+(e.message||''));renderStudents()}}
+}
+async function loadHist(){
+  if(!cur)return;const id=cur;
+  try{const l=await api('/api/records?studentId='+encodeURIComponent(id));if(cur===id){recs=l;renderHist()}}
+  catch(e){if(cur===id)$('#hist').innerHTML='<p class="empty">기록을 불러오지 못했습니다.</p>'}
+}
+const reloadAll=()=>{refresh();loadHist()};
+setInterval(()=>{if(document.visibilityState==='visible'&&!stack.some(s=>s!=='ovStu'))reloadAll()},20000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')reloadAll()});
+
+function renderCfg(){
+  const t=$('#alimTag');t.hidden=false;t.textContent=cfg.alimtalk?'알림톡 켜짐':'알림톡 준비 중';t.className='alim'+(cfg.alimtalk?' on':'');
+  $('#sendHelp').textContent=cfg.alimtalk?'저장한 기록이 여기에 쌓입니다. ‘카톡 보내기’를 누르면 학부모 휴대폰으로 알림톡이 바로 갑니다.':'저장한 기록이 여기에 쌓입니다. 알림톡 설정 전까지는 문구를 복사해 학부모 채팅방에 붙여넣고 ‘전송 완료’로 표시하세요.';
+}
+
+/* students */
+const stuLine=s=>[s.school,s.grade,s.cls].filter(Boolean).join(' · ');
+const isActive=s=>(s.status||'재원')==='재원';
+const byName=(a,b)=>(a.name||'').localeCompare(b.name||'','ko');
+const match=(s,q)=>{if(!q)return true;q=q.replace(/\s/g,'');const n=(s.name||'').replace(/\s/g,'');if(/^[ㄱ-ㅎ]+$/.test(q))return cho(n).includes(q);return n.includes(q)||(s.school||'').includes(q)||(s.cls||'').includes(q)};
+const item=(s,act)=>`<button class="item" data-act="${act}" data-id="${esc(s.id)}"><span class="av">${esc((s.name||'?')[0])}</span><span class="it"><b>${esc(s.name)}</b><small>${esc(stuLine(s)||'학교 정보 없음')}</small></span><span class="meta">${isActive(s)?'':`<em>${esc(s.status)}</em>`}${s.lastRecordAt?`<span>${esc(fmtShort(s.lastRecordAt))} 기록</span>`:''}</span></button>`;
+const emptyStu=go=>loaded?`<div class="empty"><p>아직 등록된 학생이 없습니다.</p>${go?'<button class="btn pri" data-act="go-manage">학생 등록하러 가기</button>':'<p>‘학생 추가’나 ‘엑셀 명단 붙여넣기’로 시작하세요.</p>'}</div>`:'<p class="empty">학생 목록을 불러오는 중…</p>';
+function renderStudents(){
+  const q=$('#q').value.trim();
+  const act=students.filter(isActive);
+  $('#stN').textContent=loaded?act.length:'–';
+  const list=(q?students:act).filter(s=>match(s,q)).sort(byName);
+  $('#sCount').textContent=q?`${list.length}명`:'';
+  $('#sList').innerHTML=list.length?list.map(s=>item(s,'stu')).join(''):(students.length?`<p class="empty">“${esc(q)}”에 맞는 학생이 없습니다.</p>`:emptyStu(true));
+  const ml=($('#showAll').checked?students.slice():act).sort(byName);
+  $('#mList').innerHTML=ml.length?ml.map(s=>item(s,'sedit')).join(''):(students.length?'<p class="empty">재원 학생이 없습니다.</p>':emptyStu(false));
+}
+$('#q').addEventListener('input',()=>{if(location.hash&&location.hash!=='#students')location.hash='students';renderStudents()});
+$('#showAll').addEventListener('change',renderStudents);
+
+/* records */
+const hasScore=r=>r.score!==null&&r.score!==undefined&&r.score!=='';
+const cmpRec=(a,b)=>(b.date||'').localeCompare(a.date||'')||(b.createdAt||0)-(a.createdAt||0);
+const findRec=id=>recs.find(r=>r.id===id)||pending.find(r=>r.id===id);
+const upsert=r=>{for(const l of [recs,pending]){const i=l.findIndex(x=>x.id===r.id);if(i>-1)l[i]=r}if(r.sent)pending=pending.filter(x=>x.id!==r.id)};
+function badge(r){
+  if(r.sent)return `<span class="badge ok">${r.sendMethod==='alimtalk'?'알림톡':'전송'} ${esc(fmtTs(r.sentAt))}</span>`;
+  if(r.sendStatus==='failed')return '<span class="badge hot">발송 실패</span>';
+  return '<span class="badge hot">미전송</span>';
+}
+function recCard(r,withName){
+  const st=students.find(s=>s.id===r.studentId);
+  const nm=st?st.name:(r.studentName||'');
+  const chips=[r.att,hasScore(r)&&'테스트 '+T.scoreText(r),r.hw&&'과제 '+r.hw,r.mood&&'태도 '+r.mood,r.teacher].filter(Boolean);
+  return `<article class="rec">
+  <div class="rh">${withName?`<button class="lnk" data-act="stu" data-id="${esc(r.studentId)}">${esc(nm)}</button>`:''}<b>${esc(fmtD(r.date))}</b>${r.subj?`<span class="tag">${esc(r.subj)}</span>`:''}${badge(r)}</div>
+  ${!r.sent&&r.sendStatus==='failed'&&r.sendError?`<p class="err">${esc(r.sendError)}</p>`:''}
+  ${r.unit?`<p class="unit">${esc(r.unit)}</p>`:''}${r.body?`<p class="body">${esc(r.body)}</p>`:''}
+  ${chips.length?`<div class="rf">${chips.map(x=>`<span>${esc(x)}</span>`).join('')}</div>`:''}
+  <div class="ra"><button class="btn kk" data-act="msg" data-id="${esc(r.id)}">${cfg.alimtalk&&!r.sent?'카톡 보내기':'카톡 문구'}</button><button class="btn" data-act="redit" data-id="${esc(r.id)}">수정</button><button class="btn ghost" data-act="rdel" data-id="${esc(r.id)}">삭제</button></div>
+</article>`;
+}
+function renderPending(){
+  $('#stP').textContent=loaded?pending.length:'–';
+  const b=$('#pBadge');b.textContent=pending.length;b.hidden=!pending.length;
+  const l=pending.slice().sort(cmpRec);
+  const sendable=l.filter(r=>phoneOk((students.find(s=>s.id===r.studentId)||{}).phone));
+  const sa=$('#sendAll');sa.hidden=!(cfg.alimtalk&&sendable.length);sa.textContent=`모두 보내기 (${sendable.length}건)`;
+  $('#pList').innerHTML=l.length?l.map(r=>recCard(r,true)).join(''):'<p class="empty">전송 대기 중인 기록이 없습니다.</p>';
+}
+function renderStuHead(){
+  const s=students.find(x=>x.id===cur);if(!s)return;
+  $('#stuName').textContent=s.name;
+  $('#stuSub').textContent=[stuLine(s),isActive(s)?'':s.status].filter(Boolean).join(' · ');
+  $('#stuPar').textContent=[s.parent&&'학부모 '+s.parent,s.phone,s.kakao&&'카톡방 '+s.kakao].filter(Boolean).join(' · ')||'학부모 연락처 미등록';
+  $('#stuMemo').textContent=s.memo||'';$('#stuMemo').hidden=!s.memo;
+}
+function renderHist(){
+  const l=recs.slice().sort(cmpRec);
+  $('#hCount').textContent=l.length?`${l.length}건`:'';
+  const tests=l.filter(r=>hasScore(r)&&r.max).slice(0,8).reverse();
+  $('#trend').hidden=tests.length<2;
+  $('#trendBars').innerHTML=tests.map(r=>{const p=Math.max(0,Math.min(100,Math.round(r.score/r.max*100)));return `<div class="tb"><span class="tv">${p}</span><span class="tbar"><i style="height:${p}%"></i></span><span class="tl">${esc(fmtShort(r.date))}</span></div>`}).join('');
+  $('#hist').innerHTML=l.length?l.map(r=>recCard(r,false)).join(''):'<p class="empty">아직 기록이 없습니다. 위 버튼으로 첫 기록을 남겨 보세요.</p>';
+}
+function openStu(id){
+  if(!students.find(x=>x.id===id))return;
+  if(cur!==id){cur=id;recs=[];$('#hist').innerHTML='<p class="empty">기록을 불러오는 중…</p>';$('#trend').hidden=true;$('#hCount').textContent='';loadHist()}
+  renderStuHead();
+  if($('#ovStu').hidden)open('ovStu');
+}
+$('#stuEdit').addEventListener('click',()=>openSF(students.find(s=>s.id===cur)));
+$('#newRec').addEventListener('click',()=>openRec(null));
+
+/* record form */
+function openRec(r){
+  const s=students.find(x=>x.id===(r?r.studentId:cur));
+  editRec=r||null;
+  $('#recTitle').textContent=r?'기록 수정':'학습 기록';
+  $('#recWho').textContent=s?[s.name,stuLine(s)].filter(Boolean).join(' · '):(r?r.studentName:'');
+  $('#rDate').value=r?r.date:today();
+  $('#rTeacher').value=r?(r.teacher||''):ls.get('meta.teacher','');
+  segSet('att',r?r.att:'출석');segSet('subj',r?r.subj:ls.get('meta.subj',''));segSet('hw',r?r.hw:'');segSet('mood',r?r.mood:'');
+  $('#rUnit').value=r?(r.unit||''):'';$('#rBody').value=r?(r.body||''):'';$('#rTest').value=r?(r.testName||''):'';
+  $('#rScore').value=r&&hasScore(r)?r.score:'';$('#rMax').value=r?(r.max??''):ls.get('meta.max','');
+  $('#rNext').value=r?(r.next||''):'';$('#rCmt').value=r?(r.cmt||''):'';
+  $('#recSave').textContent=r?'수정 저장':(cfg.alimtalk?'저장하고 카톡 확인':'저장하고 카톡 문구 보기');
+  $('#ovRec .shb').scrollTop=0;
+  open('ovRec');
+}
+$('#recF').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const v=id=>$(id).value.trim();
+  const d={studentId:editRec?editRec.studentId:cur,date:$('#rDate').value||today(),teacher:v('#rTeacher'),att:segGet('att'),subj:segGet('subj'),unit:v('#rUnit'),body:v('#rBody'),testName:v('#rTest'),score:$('#rScore').value,max:$('#rMax').value,hw:segGet('hw'),next:v('#rNext'),mood:segGet('mood'),cmt:v('#rCmt')};
+  if(!d.body&&!d.unit&&!d.cmt&&d.score===''&&!d.att)return toast('진도, 학습 내용, 점수, 코멘트 중 하나는 입력해 주세요.');
+  const btn=$('#recSave');btn.disabled=true;
+  try{
+    ls.set('meta.teacher',d.teacher);if(d.subj)ls.set('meta.subj',d.subj);if(d.max!=='')ls.set('meta.max',d.max);
+    if(editRec){const r=await api('/api/records/'+editRec.id,{method:'PUT',body:d});upsert(r);close('ovRec');toast('수정했습니다.')}
+    else{const r=await api('/api/records',{method:'POST',body:d});recs.push(r);pending.push(r);close('ovRec');openMsg(r)}
+    renderHist();renderPending();refresh();
+  }catch(err){fail(err)}finally{btn.disabled=false}
+});
+
+/* message sheet */
+function openMsg(r){
+  msgRec=r;const s=students.find(x=>x.id===r.studentId)||{};
+  const to=$('#msgTo');to.textContent='';
+  const add=(t,bold)=>{const e=document.createElement(bold?'b':'span');e.textContent=t;to.appendChild(e)};
+  add(s.name||r.studentName||'',true);add(' 학생 학부모님');
+  if(cfg.alimtalk){add(' · 받는 번호 ');add(phoneOk(s.phone)?s.phone:'번호 미등록',true)}
+  else{if(s.kakao){add(' · 카톡방 ');add(s.kakao,true)}if(s.phone)add(' · '+s.phone)}
+  $('#msgT').value=T.render(T.fit(T.vars(r,s)));
+  $('#msgT').readOnly=cfg.alimtalk;
+  msgActs();open('ovMsg');
+}
+function msgActs(){
+  const r=msgRec,s=students.find(x=>x.id===r.studentId)||{},a=$('#msgActs'),h=$('#msgHelp');
+  if(cfg.alimtalk){
+    const ok=phoneOk(s.phone);
+    if(r.sent&&r.sendMethod==='alimtalk'){h.textContent=`${fmtTs(r.sentAt)}에 알림톡으로 보냈습니다.`;a.innerHTML='<button class="btn big" data-m="copy">문구 복사</button><button class="btn big" data-m="resend">다시 보내기</button>'}
+    else{h.textContent=ok?(r.sendStatus==='failed'?'지난 발송 실패: '+(r.sendError||'')+' 다시 보내 보세요.':'카카오 심사를 받은 문구 그대로 학부모 휴대폰으로 갑니다.'):'학부모 휴대폰 번호가 없어 알림톡을 보낼 수 없습니다. 학생 정보에 번호를 넣어 주세요.';
+      a.innerHTML=`<button class="btn big" data-m="copy">문구 복사</button><button class="btn kk big" data-m="send" ${ok?'':'disabled'}>카톡 보내기</button>`}
+  }else{
+    h.textContent='보내기 전에 문구를 고쳐도 됩니다. 고친 내용은 기록에 저장되지 않습니다.';
+    a.innerHTML=`<button class="btn kk big" data-m="copy">카톡 문구 복사</button><button class="btn big ${r.sent?'':'pri'}" data-m="mark">${r.sent?'미전송으로 되돌리기':'전송 완료로 표시'}</button>`;
+  }
+}
+async function doSend(force){
+  if(busy)return;busy=true;
+  const b=$('#msgActs [data-m="send"],#msgActs [data-m="resend"]');if(b){b.disabled=true;b.textContent='보내는 중…'}
+  try{const j=await api(`/api/records/${msgRec.id}/send`,{method:'POST',body:{force:!!force}});msgRec=j.record;upsert(j.record);close('ovMsg');toast('알림톡을 보냈습니다.')}
+  catch(e){if(e.record){msgRec=e.record;upsert(e.record)}fail(e);msgActs()}
+  finally{busy=false;renderPending();renderHist()}
+}
+$('#msgActs').addEventListener('click',async e=>{
+  const b=e.target.closest('[data-m]');if(!b)return;
+  const m=b.dataset.m;
+  if(m==='copy'){
+    const t=$('#msgT').value;let ok=false;
+    try{await navigator.clipboard.writeText(t);ok=true}catch(er){}
+    if(!ok){const x=$('#msgT');x.focus();x.select();try{ok=document.execCommand('copy')}catch(er){}}
+    toast(ok?'복사했습니다. 카카오톡 학부모 채팅방에 붙여넣어 주세요.':'복사가 막혔습니다. 글을 길게 눌러 직접 복사해 주세요.');
+  }else if(m==='send')doSend(false);
+  else if(m==='resend')confirmDlg('알림톡을 다시 보낼까요?','같은 내용이 학부모님께 한 번 더 갑니다.','다시 보내기',()=>doSend(true),false);
+  else if(m==='mark'){
+    try{const r=await api(`/api/records/${msgRec.id}/mark`,{method:'POST',body:{sent:!msgRec.sent}});msgRec=r;upsert(r);if(!r.sent&&!pending.some(x=>x.id===r.id))pending.push(r);
+      if(r.sent){close('ovMsg');toast('전송 완료로 표시했습니다.')}else msgActs();renderPending();renderHist()}catch(er){fail(er)}
+  }
+});
+
+/* send all */
+$('#sendAll').addEventListener('click',()=>{
+  const ids=pending.filter(r=>phoneOk((students.find(s=>s.id===r.studentId)||{}).phone)).map(r=>r.id);
+  if(!ids.length)return;
+  confirmDlg(`알림톡 ${ids.length}건을 보낼까요?`,'전송 대기 중이고 학부모 휴대폰 번호가 있는 기록을 한꺼번에 보냅니다. 번호가 없는 기록은 남겨 둡니다.','보내기',async()=>{
+    const b=$('#sendAll');b.disabled=true;b.textContent='보내는 중…';
+    try{const j=await api('/api/send-batch',{method:'POST',body:{ids}});j.results.forEach(x=>{if(x.record)upsert(x.record)});toast(`보냄 ${j.ok}건${j.failed?` · 실패 ${j.failed}건 (카드에서 사유 확인)`:''}`)}
+    catch(e){fail(e)}finally{b.disabled=false;refresh()}
+  },false);
+});
+
+/* student form */
+const SF={sName:'name',sSchool:'school',sGrade:'grade',sCls:'cls',sStatus:'status',sPar:'parent',sPhone:'phone',sKakao:'kakao',sMemo:'memo'};
+function openSF(s){
+  editStu=s||null;$('#sfTitle').textContent=s?'학생 정보 수정':'학생 추가';
+  for(const[k,f]of Object.entries(SF))$('#'+k).value=s?(s[f]??(k==='sStatus'?'재원':'')):(k==='sStatus'?'재원':'');
+  $('#sDel').hidden=!s;$('#ovSF .shb').scrollTop=0;open('ovSF');
+}
+$('#sf').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const d={};for(const[k,f]of Object.entries(SF))d[f]=$('#'+k).value.trim();
+  if(!d.name)return toast('이름을 입력해 주세요.');
+  if(d.phone&&!phoneOk(d.phone))return toast('학부모 휴대폰 번호를 확인해 주세요. (예: 010-1234-5678)');
+  try{if(editStu)await api('/api/students/'+editStu.id,{method:'PUT',body:d});else await api('/api/students',{method:'POST',body:d});
+    close('ovSF');toast(editStu?'수정했습니다.':'학생을 추가했습니다.');await refresh()}catch(err){fail(err)}
+});
+$('#sDel').addEventListener('click',()=>{const s=editStu;confirmDlg(`${s.name} 학생을 삭제할까요?`,'학습 기록은 남지만 학생 목록과 검색에서 사라집니다. 그만둔 학생은 상태를 ‘퇴원’으로 바꾸는 방법도 있습니다.','삭제',async()=>{try{await api('/api/students/'+s.id,{method:'DELETE'});close('ovSF');if(cur===s.id)close('ovStu');toast('삭제했습니다.');refresh()}catch(e){fail(e)}},true)});
+
+/* confirm */
+function confirmDlg(t,b,ok,cb,danger){$('#dlgT').textContent=t;$('#dlgB').textContent=b;const o=$('#dlgOk');o.textContent=ok;o.style.background=danger?'var(--hot)':'';o.style.color=danger?'#fff':'';dlgCb=cb;open('ovDlg')}
+$('#dlgOk').addEventListener('click',()=>{close('ovDlg');if(dlgCb)dlgCb();dlgCb=null});
+
+/* bulk import */
+const parseBulk=t=>t.split(/\r?\n/).map(l=>l.trim()).filter(Boolean).map(l=>l.split(l.includes('\t')?'\t':',').map(x=>x.trim())).filter(c=>c[0]&&c[0]!=='이름').map(c=>({name:c[0],school:c[1]||'',grade:c[2]||'',cls:c[3]||'',phone:c[4]||'',kakao:c[5]||''}));
+$('#bulkBtn').addEventListener('click',()=>{$('#bkT').value='';$('#bkInfo').textContent='';open('ovBulk')});
+$('#bkT').addEventListener('input',()=>{const l=parseBulk($('#bkT').value);$('#bkInfo').textContent=l.length?`${l.length}명 인식: ${l.slice(0,6).map(s=>s.name).join(', ')}${l.length>6?' 외':''}`:''});
+$('#bkGo').addEventListener('click',async()=>{
+  const l=parseBulk($('#bkT').value);if(!l.length)return toast('붙여넣은 명단이 없습니다.');
+  const b=$('#bkGo');b.disabled=true;
+  try{const j=await api('/api/students/bulk',{method:'POST',body:{students:l}});close('ovBulk');toast(`${j.added}명 추가했습니다.${j.skipped?` 중복·빈 줄 ${j.skipped}건은 건너뛰었습니다.`:''}`);refresh()}
+  catch(e){fail(e)}finally{b.disabled=false}
+});
+
+/* template view */
+$('#setBtn').addEventListener('click',()=>{
+  $('#setInfo').textContent=cfg.alimtalk?'알림톡이 켜져 있습니다. 아래 문구가 카카오 심사를 받은 그대로 발송되며, #{ } 자리에 기록 내용이 들어갑니다.'+(cfg.smsFallback?' 알림톡을 못 받는 학부모님께는 문자로 대신 갑니다.':''):'알림톡 설정 전입니다. 이 문구를 카카오 템플릿으로 심사받은 뒤 서버에 설정하면 ‘카톡 보내기’가 켜집니다.';
+  $('#setTpl').textContent=cfg.template||T.TEMPLATE;open('ovSet');
+});
+
+/* delegated actions */
+document.addEventListener('click',e=>{
+  if(e.target.closest('[data-close]')){const o=e.target.closest('.ov');if(o)close(o.id);return}
+  const b=e.target.closest('[data-act]');if(!b)return;const id=b.dataset.id;
+  switch(b.dataset.act){
+    case'stu':openStu(id);break;
+    case'sedit':openSF(students.find(s=>s.id===id));break;
+    case'add-stu':openSF(null);break;
+    case'go-manage':location.hash='manage';break;
+    case'msg':{const r=findRec(id);if(r)openMsg(r);break}
+    case'redit':{const r=findRec(id);if(r)openRec(r);break}
+    case'rdel':confirmDlg('이 기록을 삭제할까요?','삭제한 기록은 되돌릴 수 없습니다.','삭제',async()=>{try{await api('/api/records/'+id,{method:'DELETE'});recs=recs.filter(r=>r.id!==id);pending=pending.filter(r=>r.id!==id);renderHist();renderPending();toast('삭제했습니다.');refresh()}catch(er){fail(er)}},true);break;
+  }
+});
+
+refresh();
+}
+</script>
+</body>
+</html>
