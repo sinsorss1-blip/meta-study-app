@@ -263,10 +263,10 @@ pre.tpl{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:1
 <div class="ov" id="ovT" hidden><div class="sh">
   <div class="shh"><h3>강사 관리</h3><button class="x" data-close aria-label="닫기">×</button></div>
   <div class="shb">
-    <p class="small">강사마다 고유 번호를 정해 주세요. 강사는 그 번호로 로그인하고, 학생 정보에서 담당으로 지정된 학생만 봅니다. 번호는 띄어쓰기 없이 6~20자이며, 저장 후에는 다시 보이지 않으니 강사에게 바로 알려 주세요.</p>
+    <p class="small">강사마다 고유 번호를 정해 주세요. 강사는 그 번호로 로그인하고, 학생 정보에서 담당으로 지정된 학생만 봅니다. 번호는 숫자 4자리이며, 저장 후에는 다시 보이지 않으니 강사에게 바로 알려 주세요.</p>
     <form id="tAddF" class="row2" autocomplete="off" style="align-items:end">
       <label>강사 이름<input id="tName" placeholder="예: 김선생" required></label>
-      <label>고유 번호<input id="tCode" inputmode="numeric" placeholder="예: 482913" required></label>
+      <label>고유 번호 (숫자 4자리)<input id="tCode" inputmode="numeric" maxlength="4" pattern="\d{4}" placeholder="예: 4829" required></label>
       <button class="btn pri" type="submit" style="grid-column:1/-1">강사 등록</button>
     </form>
     <div class="list" id="tList"></div>
@@ -323,8 +323,8 @@ pre.tpl{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:1
 <div class="ov" id="ovLogin" hidden><div class="sh dlg">
   <form class="shb" id="loginF">
     <h3 style="margin:0;font-size:24px;font-weight:900">META 시험공부</h3>
-    <p>원장님은 원장 접속 코드, 선생님은 원장님께 받은 고유 번호를 입력하세요. 이 기기에서는 180일 동안 다시 묻지 않습니다.</p>
-    <input id="loginP" type="password" autocomplete="current-password" placeholder="접속 코드 / 고유 번호" required>
+    <p>원장님은 원장 번호, 선생님은 원장님께 받은 4자리 번호를 입력하세요. 이 기기에서는 180일 동안 다시 묻지 않습니다.</p>
+    <input id="loginP" type="password" autocomplete="current-password" inputmode="numeric" placeholder="원장 번호 / 강사 번호 4자리" required>
     <p class="err" id="loginE"></p>
     <button class="btn pri big" type="submit">들어가기</button>
   </form>
@@ -667,7 +667,7 @@ $('#tList').addEventListener('click',async e=>{
   if(b.dataset.t==='code'){
     const row=b.closest('.trow');if(row.querySelector('form'))return;
     const f=document.createElement('form');f.className='row2';f.style.cssText='width:100%;align-items:end';
-    f.innerHTML='<label>새 고유 번호<input inputmode="numeric" required></label><button class="btn pri" type="submit">변경</button>';
+    f.innerHTML='<label>새 고유 번호 (숫자 4자리)<input inputmode="numeric" maxlength="4" pattern="\\d{4}" required></label><button class="btn pri" type="submit">변경</button>';
     row.appendChild(f);f.querySelector('input').focus();
     f.addEventListener('submit',async ev=>{ev.preventDefault();if(await put({code:f.querySelector('input').value.trim()}))toast(`${t.name} 선생님 번호를 바꿨습니다. 새 번호를 알려 주세요.`)});
   }

@@ -165,6 +165,7 @@ const readCookie = (req, name) => {
   return m ? decodeURIComponent(m.slice(name.length + 1)) : '';
 };
 const tries = new Map();
+const globalFails = []; // 짧은 번호를 여러 곳에서 맞혀 보는 것을 막기 위한 전체 실패 기록
 
 /* ---------- 알림톡 발송 ---------- */
 function phoneOf(stu) { return (stu && stu.phone || '').replace(/\D/g, ''); }
@@ -261,13 +262,16 @@ app.post('/api/login', (req, res) => {
   const ip = req.ip, now = Date.now();
   const t = tries.get(ip) || { n: 0, until: 0 };
   if (t.until > now) return res.status(429).json({ error: '시도가 너무 많습니다. 15분 뒤에 다시 해 주세요.' });
+  while (globalFails.length && globalFails[0] < now - 10 * 60e3) globalFails.shift();
+  if (globalFails.length >= 30) return res.status(429).json({ error: '잘못된 시도가 많아 잠시 로그인을 막았습니다. 10분 뒤에 다시 해 주세요.' });
   if (!isConfigured()) return res.status(409).json({ error: '아직 처음 설정이 끝나지 않았습니다.' });
   const pw = req.body && req.body.password;
   let role = null, tid = null;
   if (checkPassword(pw)) role = 'admin';
   else { const te = findTeacherByCode(pw); if (te && te.active) { role = 'teacher'; tid = te.id; } }
   if (!role) {
-    t.n += 1; if (t.n >= 10) { t.n = 0; t.until = now + 15 * 60e3; } tries.set(ip, t);
+    t.n += 1; if (t.n >= 5) { t.n = 0; t.until = now + 15 * 60e3; } tries.set(ip, t);
+    globalFails.push(now);
     return res.status(401).json({ error: '접속 번호가 맞지 않습니다.' });
   }
   tries.delete(ip);
@@ -327,7 +331,7 @@ app.get('/api/me', (req, res) => res.json(req.user));
 /* 강사 관리 (원장 전용) */
 function checkCode(code, exceptId) {
   code = String(code || '').trim();
-  if (!/^\S{6,20}$/.test(code)) return '고유 번호는 띄어쓰기 없이 6~20자로 정해 주세요.';
+  if (!/^\d{4}$/.test(code)) return '강사 고유 번호는 숫자 4자리로 정해 주세요.';
   if (checkPassword(code)) return '원장 접속 코드와 같은 번호는 쓸 수 없습니다.';
   const other = findTeacherByCode(code);
   if (other && other.id !== exceptId) return `이미 ${other.name} 선생님이 쓰는 번호입니다.`;
