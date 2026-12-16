@@ -44,7 +44,7 @@
 1. Lightsail 콘솔 → 인스턴스 생성
    - 리전: **서울 (ap-northeast-2)**
    - 플랫폼: Linux/Unix, 블루프린트: OS 전용 → **Ubuntu 24.04 LTS**
-   - **시작 스크립트 추가**: `deploy/lightsail-launch.sh` 내용을 통째로 붙여넣고, 맨 위 `SETUP_TOKEN` 값을 임의의 긴 문자열로 바꿉니다.
+   - **시작 스크립트 추가**: `deploy/server-init.sh` 내용을 통째로 붙여넣고, 맨 위 `SETUP_TOKEN` 값을 임의의 긴 문자열로 바꿉니다.
    - 플랜: 메모리 1GB 이상
 2. 네트워킹 → **고정 IP 생성** → 이 인스턴스에 연결
 3. 인스턴스 → 네트워킹 → IPv4 방화벽에 **HTTPS(443)** 추가

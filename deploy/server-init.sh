@@ -1,6 +1,6 @@
 #!/bin/bash
-# META 시험공부 — AWS Lightsail(서울, Ubuntu 24.04) 첫 부팅 자동 설치
-# Lightsail 인스턴스를 만들 때 "시작 스크립트"에 통째로 붙여넣습니다.
+# META 시험공부 — 한국 서버(네이버 클라우드 / AWS Lightsail 서울, Ubuntu) 첫 부팅 자동 설치
+# 서버를 만들 때 Init Script(시작 스크립트)에 통째로 붙여넣습니다.
 # 아래 SETUP_TOKEN만 바꿔서 쓰세요. 설치 기록: /var/log/meta-setup.log
 SETUP_TOKEN="__SETUP_TOKEN__"
 PFID="KA01PF261212065038018tb66EcZ1KVY"
@@ -31,7 +31,9 @@ sudo -u postgres psql -v ON_ERROR_STOP=1 -c "create database meta owner meta;"
 
 # 앱
 id meta >/dev/null 2>&1 || useradd --system --home "$APP" --shell /usr/sbin/nologin meta
-git clone --depth 1 "$REPO" "$APP"
+# 저장소에 접근될 때까지 최대 3시간 다시 시도
+for i in $(seq 1 360); do git clone --depth 1 "$REPO" "$APP" && break; rm -rf "$APP"; sleep 30; done
+test -d "$APP/.git"
 git config --global --add safe.directory "$APP"
 cd "$APP" && npm ci --omit=dev
 chown -R meta:meta "$APP"
