@@ -85,13 +85,33 @@ h2{font-size:20px;margin:0;font-weight:800}
 .chk{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mute);min-height:44px;font-weight:500}
 .chk input{width:20px;height:20px;accent-color:var(--brand)}
 .tip{margin-top:20px;font-size:13px;color:var(--mute);line-height:1.6}
+.vsw{display:flex;gap:4px;padding:4px;border-radius:99px;background:var(--line);margin:14px 0 0}
+.vsw button{flex:1;min-height:40px;border:0;border-radius:99px;background:transparent;font-size:15px;font-weight:600;color:var(--mute)}
+.vsw [aria-pressed=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.crow{border:1px solid var(--line);border-radius:14px;padding:10px 12px;background:var(--card);display:grid;gap:8px}
+.crow.off{opacity:.45}
+.crow .ch{display:flex;align-items:center;gap:10px}
+.crow .ch b{flex:1;font-size:16px}
+.crow .ch input{width:22px;height:22px;accent-color:var(--brand)}
+.crow .cg{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
+.crow select,.crow input:not([type=checkbox]){min-height:40px;font-size:15px;padding:0 8px}
+.crow .cg label{font-size:12px;gap:2px}
+.chd{font-size:13px;color:var(--mute);margin:4px 0 0}
 </style>
 <main class="wrap">
   <div id="note" class="note" hidden></div>
 
   <section id="v-students">
-    <div class="vh"><h2>학생 선택</h2><span id="sCount" class="mute" style="margin:0"></span></div>
-    <div id="sList" class="list"><p class="empty">학생 목록을 불러오는 중…</p></div>
+    <div class="vsw" id="vsw" role="group" aria-label="보기"><button type="button" data-vw="stu" aria-pressed="true">학생별</button><button type="button" data-vw="cls" aria-pressed="false">반별 수업 기록</button></div>
+    <div id="stuView">
+      <div class="vh"><h2>학생 선택</h2><span id="sCount" class="mute" style="margin:0"></span></div>
+      <div id="sList" class="list"><p class="empty">학생 목록을 불러오는 중…</p></div>
+    </div>
+    <div id="clsView" hidden>
+      <div class="vh"><h2>반 선택</h2></div>
+      <p class="small" style="margin:0 0 10px">반 공통 내용(과목·진도·학습 내용·다음 과제)은 한 번만 쓰고, 학생마다 출결·과제·점수·코멘트만 고르면 됩니다.</p>
+      <div id="cList" class="list"></div>
+    </div>
   </section>
 
   <section id="v-send" hidden>
@@ -286,6 +306,23 @@ pre.tpl{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:1
   </div>
 </div></div>
 
+<div class="ov" id="ovClass" hidden><div class="sh">
+  <div class="shh"><h3 id="clTitle">반 수업 기록</h3><button class="x" data-close aria-label="닫기">×</button></div>
+  <form class="shb" id="clF">
+    <div class="row2" style="align-items:end"><label>날짜<input type="date" id="clDate" required></label><div class="small" style="padding-bottom:6px">담당 <b id="clTeacher" style="color:var(--ink)"></b><br>로그인한 사람으로 자동 표기</div></div>
+    <p class="who" id="clLast" hidden></p>
+    <fieldset><legend>반 공통 · 과목</legend><div class="seg" data-f="csubj"></div></fieldset>
+    <label>진도 · 단원<input id="clUnit" placeholder="예: 1-2 역학적 에너지"></label>
+    <label>학습 내용<textarea id="clBody" rows="3" placeholder="오늘 반 전체가 다룬 내용"></textarea></label>
+    <div class="row2"><label>테스트 이름<input id="clTest" placeholder="예: 단원 확인 테스트"></label><label>만점<input id="clMax" type="number" inputmode="numeric" placeholder="예: 20"></label></div>
+    <label>다음 과제<textarea id="clNext" rows="2" placeholder="예: 완자 p.42~47"></textarea></label>
+    <div class="vh" style="margin:8px 0 0"><h3 style="margin:0;font-size:17px">학생별</h3><span class="small" id="clCnt"></span></div>
+    <p class="chd" id="clHwNote"></p>
+    <div class="list" id="clRows"></div>
+    <div class="foot"><button class="btn pri big" type="submit" id="clSave">저장하고 전송 대기로</button></div>
+  </form>
+</div></div>
+
 <div class="ov" id="ovCopy" hidden><div class="sh">
   <div class="shh"><h3>수업 명단에서 가져오기</h3><button class="x" data-close aria-label="닫기">×</button></div>
   <div class="shb">
@@ -374,7 +411,7 @@ pre.tpl{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:1
 
 <div class="toast" id="toast" role="status" hidden></div>
 
-<script src="/template.js?v=4"></script>
+<script src="/template.js?v=5"></script>
 <script>
 {
 const T=window.MetaTemplate;
@@ -388,7 +425,7 @@ const fmtTs=t=>{if(!t)return'';const d=new Date(t);return `${d.getMonth()+1}/${d
 const ls={get(k,d){try{return localStorage.getItem(k)??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 const CHO='ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
 const cho=s=>[...s].map(c=>{const k=c.charCodeAt(0)-0xAC00;return k>=0&&k<11172?CHO[Math.floor(k/588)]:c}).join('');
-const SEGS={att:['출석','지각','결석','보강'],subj:['통합과학','물리학','화학','생명과학','지구과학','기타'],hwRate:['100%','80%','60%','40%','20%','0%','과제 없음'],mood:['매우 좋음','좋음','보통','노력 필요']};
+const SEGS={att:['출석','지각','결석','보강'],subj:['통합과학','물리학','화학','생명과학','지구과학','기타'],csubj:['통합과학','물리학','화학','생명과학','지구과학','기타'],hwRate:['100%','80%','60%','40%','20%','0%','과제 없음'],mood:['매우 좋음','좋음','보통','노력 필요']};
 const GRADES=['','초5','초6','중1','중2','중3','고1','고2','고3','졸업','기타'];
 const phoneOk=p=>/^01\d{8,9}$/.test(String(p||'').replace(/\D/g,''));
 
@@ -510,7 +547,72 @@ function renderStudents(){
   $('#sList').innerHTML=list.length?list.map(s=>item(s,'stu')).join(''):(students.length?`<p class="empty">“${esc(q)}”에 맞는 학생이 없습니다.</p>`:emptyStu(true));
   const ml=($('#showAll').checked?students.slice():act).filter(s=>!tFilter||(tFilter==='-'?!(s.teacherIds||[]).length:(s.teacherIds||[]).includes(tFilter))).sort(byName);
   $('#mList').innerHTML=ml.length?ml.map(s=>item(s,'sedit')).join(''):(students.length?'<p class="empty">재원 학생이 없습니다.</p>':emptyStu(false));
+  renderClasses();
 }
+/* 반별 보기 (학습관리만) */
+let vw=ls.get('meta.vw','stu');
+const clsKey=s=>(s.cls||'').trim();
+function renderClasses(){
+  const sw=$('#vsw');sw.hidden=mode==='exam';
+  const v=mode==='exam'||$('#q').value.trim()?'stu':vw;
+  sw.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.vw===v)));
+  $('#stuView').hidden=v!=='stu';$('#clsView').hidden=v!=='cls';
+  if(v!=='cls')return;
+  const g=new Map();let none=0;
+  for(const s of students.filter(isActive)){const k=clsKey(s);if(!k){none++;continue}if(!g.has(k))g.set(k,[]);g.get(k).push(s)}
+  const l=[...g.entries()].sort((a,b)=>a[0].localeCompare(b[0],'ko',{numeric:true}));
+  $('#cList').innerHTML=(l.length?l.map(([k,ss])=>`<button class="item" data-act="cls" data-id="${esc(k)}"><span class="av">${ss.length}</span><span class="it"><b>${esc(k)}</b><small>${ss.length}명 · ${esc(ss.sort(byName).map(s=>s.name).slice(0,6).join(', '))}${ss.length>6?' 외':''}</small></span></button>`).join(''):'<div class="empty"><p>아직 반이 없습니다.</p><p>‘학생 관리’에서 학생마다 ‘반’ 칸을 채우면(예: 고1 물리 A반) 여기에 반별로 묶입니다.</p></div>')
+    +(none&&l.length?`<p class="small" style="margin-top:8px">반이 비어 있는 학생 ${none}명은 ‘학생별’에서 기록하거나, 학생 관리에서 반을 넣어 주세요.</p>`:'');
+}
+$('#vsw').addEventListener('click',e=>{const b=e.target.closest('[data-vw]');if(!b)return;vw=b.dataset.vw;ls.set('meta.vw',vw);renderClasses()});
+
+let clName='',clStus=[];
+const HWO=['','100','80','60','40','20','0','none'];
+const hwLab=v=>v===''?'과제 –':v==='none'?'과제 없음':v+'%';
+async function openClass(k){
+  clName=k;clStus=students.filter(s=>isActive(s)&&clsKey(s)===k).sort(byName);
+  $('#clTitle').textContent=k+' 수업 기록';$('#clDate').value=today();$('#clTeacher').textContent=me.name;
+  for(const id of ['#clUnit','#clBody','#clTest','#clMax','#clNext'])$(id).value='';
+  segSet('csubj',ls.get('meta.subj',''));$('#clLast').hidden=true;$('#clHwNote').textContent='';
+  $('#clCnt').textContent=clStus.length+'명';
+  $('#clRows').innerHTML=clStus.map(s=>`<div class="crow" data-id="${esc(s.id)}"><div class="ch"><input type="checkbox" checked aria-label="${esc(s.name)} 기록"><b>${esc(s.name)}</b><span class="small">${esc([s.school,s.grade].filter(Boolean).join(' · '))}</span></div>
+    <div class="cg"><label>출결<select data-k="att">${SEGS.att.map(v=>`<option>${v}</option>`).join('')}</select></label>
+    <label>지난 과제<select data-k="hwRate">${HWO.map(v=>`<option value="${v}">${hwLab(v).replace('과제 –','선택')}</option>`).join('')}</select></label>
+    <label>점수<input data-k="score" type="number" inputmode="decimal" placeholder="–"></label></div>
+    <div class="cg" style="grid-template-columns:1fr 2fr"><label>태도<select data-k="mood"><option value="">–</option>${SEGS.mood.map(v=>`<option>${v}</option>`).join('')}</select></label>
+    <label>코멘트 (필요할 때만)<input data-k="cmt" placeholder="문제 있으면 한 줄"></label></div></div>`).join('');
+  open('ovClass');
+  try{
+    const L=await api('/api/class-last?cls='+encodeURIComponent(k));
+    if(L&&clName===k){
+      if(L.subj)segSet('csubj',L.subj);
+      $('#clUnit').value=L.unit||'';
+      $('#clLast').textContent=`지난 수업 ${fmtD(L.date)}${L.teacher?' · '+L.teacher:''} — 진도 ${L.unit||'-'}${L.next?' · 내준 과제: '+L.next:''}`;$('#clLast').hidden=false;
+      if(L.next)$('#clHwNote').textContent='‘지난 과제’는 지난 수업에 내준 과제('+L.next+')의 수행률입니다.';
+    }
+  }catch(e){}
+}
+$('#clRows').addEventListener('change',e=>{if(e.target.type==='checkbox')e.target.closest('.crow').classList.toggle('off',!e.target.checked)});
+$('#clF').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const items=[...document.querySelectorAll('#clRows .crow')].filter(r=>r.querySelector('input[type=checkbox]').checked).map(r=>{const o={studentId:r.dataset.id};r.querySelectorAll('[data-k]').forEach(x=>{o[x.dataset.k]=x.value.trim()});return o});
+  if(!items.length)return toast('기록할 학생을 골라 주세요.');
+  const v=id=>$(id).value.trim();
+  const common={subj:segGet('csubj'),unit:v('#clUnit'),body:v('#clBody'),next:v('#clNext'),testName:v('#clTest'),max:$('#clMax').value};
+  if(!common.unit&&!common.body)return toast('진도나 학습 내용을 적어 주세요.');
+  const b=$('#clSave');b.disabled=true;
+  try{
+    const j=await api('/api/records/class',{method:'POST',body:{cls:clName,date:$('#clDate').value||today(),common,items}});
+    if(common.subj)ls.set('meta.subj',common.subj);
+    close('ovClass');await refresh();
+    const ids=j.records.filter(r=>phoneOk((students.find(s=>s.id===r.studentId)||{}).phone)).map(r=>r.id);
+    if(cfg.alimtalk&&ids.length)confirmDlg(`${j.records.length}명 기록을 저장했습니다`,`지금 알림톡 ${ids.length}건을 바로 보낼까요? 나중에 보내려면 ‘전송 대기’에서 확인 후 보내면 됩니다.`,'지금 보내기',async()=>{
+      try{const r=await api('/api/send-batch',{method:'POST',body:{ids}});toast(`보냄 ${r.ok}건${r.failed?` · 실패 ${r.failed}건`:''}`)}catch(er){fail(er)}finally{refresh()}
+    },false);
+    else{toast(`${j.records.length}명 기록을 저장했습니다. ‘전송 대기’에서 보내세요.`);location.hash='send'}
+  }catch(er){fail(er)}finally{b.disabled=false}
+});
+
 $('#q').addEventListener('input',()=>{if(location.hash&&location.hash!=='#students')location.hash='students';renderStudents()});
 $('#showAll').addEventListener('change',renderStudents);
 $('#tFilter').addEventListener('change',e=>{tFilter=e.target.value;renderStudents()});
@@ -609,6 +711,7 @@ function openRec(r){
   $('#rDate').value=r?r.date:today();
   $('#rTeacher').textContent=r?(r.teacher||'-'):me.name;
   segSet('att',r?r.att:'출석');segSet('subj',r?r.subj:ls.get('meta.subj',''));segSet('mood',r?r.mood:'');
+  if(!r&&!em&&s&&clsKey(s)){const k=clsKey(s);api('/api/class-last?cls='+encodeURIComponent(k)).then(L=>{if(L&&!editRec&&$('#ovRec').hidden===false&&!$('#rUnit').value){if(L.subj)segSet('subj',L.subj);$('#rUnit').value=L.unit||''}}).catch(()=>{})}
   segSet('hwRate',r?(r.hwRate==='none'?'과제 없음':(r.hwRate!=null&&r.hwRate!==''?r.hwRate+'%':'')):'');
   $('#hwOld').hidden=!(r&&r.hw&&(r.hwRate==null||r.hwRate===''));$('#hwOld').textContent=r&&r.hw?'예전 기록: '+r.hw:'';
 
@@ -859,6 +962,7 @@ document.addEventListener('click',e=>{
   if(e.target.closest('[data-close]')){const o=e.target.closest('.ov');if(o)close(o.id);return}
   const b=e.target.closest('[data-act]');if(!b)return;const id=b.dataset.id;
   switch(b.dataset.act){
+    case 'cls':openClass(id);return;
     case'stu':openStu(id);break;
     case'sedit':openSF(students.find(s=>s.id===id));break;
     case'add-stu':openSF(null);break;

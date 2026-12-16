@@ -129,7 +129,7 @@ function cleanStudent(b) {
 }
 function cleanRecord(b) {
   const d = {};
-  for (const f of ['att', 'subj', 'unit', 'testName', 'hw', 'mood', 'examName', 'examSubject']) d[f] = str(b[f], 200);
+  for (const f of ['att', 'subj', 'unit', 'testName', 'hw', 'mood', 'examName', 'examSubject', 'cls']) d[f] = str(b[f], 200);
   for (const f of ['body', 'next', 'cmt', 'review']) d[f] = str(b[f], 3000);
   d.hwRate = b.hwRate === 'none' ? 'none' : num(b.hwRate); if (typeof d.hwRate === 'number') d.hwRate = Math.max(0, Math.min(100, Math.round(d.hwRate)));
   d.examDate = DATE_RE.test(b.examDate) ? b.examDate : '';
@@ -493,6 +493,7 @@ app.post('/api/records', wrap(async (req, res) => {
   const d = cleanRecord(b); if (!d.date) return res.status(400).json({ error: '날짜가 올바르지 않습니다.' });
   d.studentName = stu.name; d.sendStatus = null;
   d.mode = stu.roster === 'exam' ? 'exam' : 'study';
+  d.cls = d.mode === 'study' ? str(stu.cls, 200) : '';
   d.teacher = req.user.name; d.createdBy = req.user.tid || 'admin'; // 작성자 = 로그인한 사람
   const id = newId();
   const r = await q('insert into records(id,student_id,date,sent,data) values($1,$2,$3,false,$4) returning *', [id, stu.id, d.date, d]);
@@ -502,11 +503,46 @@ app.post('/api/records', wrap(async (req, res) => {
   }
   res.json(recRow(r.rows[0]));
 }));
+/* 반별 수업 기록: 반 공통(과목·진도·학습 내용·다음 과제·테스트)은 한 번만 쓰고 학생별로 출결·과제·점수·코멘트만 */
+app.get('/api/class-last', wrap(async (req, res) => {
+  const cls = str(req.query.cls, 200);
+  if (!cls) return res.json(null);
+  const r = await q(`select r.student_id, r.data from records r where r.data->>'cls' = $1 and coalesce(r.data->>'mode','study') = 'study'
+    order by r.date desc, r.created_at desc limit 20`, [cls]);
+  for (const row of r.rows) {
+    if (!canSee(req, await getStudent(row.student_id))) continue;
+    const d = row.data;
+    return res.json({ date: d.date, subj: d.subj, unit: d.unit, body: d.body, next: d.next, testName: d.testName, max: d.max, teacher: d.teacher });
+  }
+  res.json(null);
+}));
+app.post('/api/records/class', wrap(async (req, res) => {
+  const b = req.body || {};
+  const cls = str(b.cls, 200);
+  if (!cls) return res.status(400).json({ error: '반 이름이 없습니다.' });
+  const items = Array.isArray(b.items) ? b.items.slice(0, 100) : [];
+  if (!items.length) return res.status(400).json({ error: '학생이 없습니다.' });
+  const c = b.common || {};
+  const out = [];
+  for (const it of items) {
+    const stu = await getStudent(String(it.studentId || ''));
+    if (!canSee(req, stu) || (stu.roster || 'study') !== 'study') continue;
+    const d = cleanRecord({ date: b.date, subj: c.subj, unit: c.unit, body: c.body, next: c.next, testName: c.testName, max: c.max,
+      att: it.att, hwRate: it.hwRate, score: it.score, mood: it.mood, cmt: it.cmt, cls });
+    if (!d.date) return res.status(400).json({ error: '날짜가 올바르지 않습니다.' });
+    d.studentName = stu.name; d.sendStatus = null; d.mode = 'study';
+    d.teacher = req.user.name; d.createdBy = req.user.tid || 'admin';
+    const r = await q('insert into records(id,student_id,date,sent,data) values($1,$2,$3,false,$4) returning *', [newId(), stu.id, d.date, d]);
+    out.push(recRow(r.rows[0]));
+  }
+  res.json({ records: out });
+}));
 app.put('/api/records/:id', wrap(async (req, res) => {
   const old = await recordFor(req, req.params.id);
   if (!old) return res.status(404).json({ error: '기록을 찾을 수 없습니다.' });
   const d = cleanRecord(req.body || {}); if (!d.date) return res.status(400).json({ error: '날짜가 올바르지 않습니다.' });
   d.mode = old.mode || 'study'; // 기록 종류·작성자는 그대로
+  d.cls = old.cls || '';
   const r = await q('update records set data = data || $2::jsonb, date=$3, updated_at=now() where id=$1 returning *', [req.params.id, JSON.stringify(d), d.date]);
   if (!r.rows[0]) return res.status(404).json({ error: '기록을 찾을 수 없습니다.' });
   res.json(recRow(r.rows[0]));
