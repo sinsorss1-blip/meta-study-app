@@ -39,7 +39,7 @@
       '날짜': fmtDate(r.date),
       '출결': r.att || '-',
       '진도': [r.subj, r.unit].filter(Boolean).join(' / ') || '-',
-      '학습내용': (r.body || '').trim() || '-',
+      '학습내용': [r.mode === 'exam' && r.examRange && `시험범위: ${r.examRange}`, r.mode === 'exam' && has(r.progress) && `범위 진도: ${r.progress}% 완료`, (r.body || '').trim()].filter(Boolean).join('\n') || '-',
       '테스트': scoreText(r) || '-',
       '과제': hw || '-',
       '태도': r.mood || '-',

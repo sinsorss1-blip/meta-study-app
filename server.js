@@ -125,6 +125,9 @@ function cleanRecord(b) {
   for (const f of ['teacher', 'att', 'subj', 'unit', 'testName', 'hw', 'mood']) d[f] = str(b[f], 200);
   for (const f of ['body', 'next', 'cmt']) d[f] = str(b[f], 3000);
   d.score = num(b.score); d.max = num(b.max);
+  d.mode = b.mode === 'exam' ? 'exam' : 'study';
+  d.examRange = str(b.examRange, 300);
+  d.progress = num(b.progress); if (d.progress !== null) d.progress = Math.max(0, Math.min(100, Math.round(d.progress)));
   d.date = DATE_RE.test(b.date) ? b.date : null;
   return d;
 }
@@ -522,12 +525,12 @@ const DELIVERY_LABEL = { kakao: '카톡 도착', sms: '문자로 도착', pendin
 app.get('/api/export.csv', wrap(async (req, res) => {
   const r = await q(`select r.*, s.data as s from records r left join students s on s.id = r.student_id order by r.date desc, r.created_at desc`);
   const cell = v => { v = v === null || v === undefined ? '' : String(v); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
-  const head = ['날짜', '학생', '학교', '학년', '출결', '과목', '진도', '학습 내용', '테스트', '점수', '만점', '지난 과제', '다음 과제', '수업 태도', '선생님 코멘트', '작성 강사', '전송', '전송 방식', '전송 시각', '도착 결과', '보낸 사람', '담당 강사'];
+  const head = ['구분', '시험범위', '범위 완료율', '날짜', '학생', '학교', '학년', '출결', '과목', '진도', '학습 내용', '테스트', '점수', '만점', '지난 과제', '다음 과제', '수업 태도', '선생님 코멘트', '작성 강사', '전송', '전송 방식', '전송 시각', '도착 결과', '보낸 사람', '담당 강사'];
   const lines = [head.join(',')];
   for (const row of r.rows) {
     const d = row.data, s = row.s || {};
     const at = d.sentAt ? new Date(d.sentAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) : '';
-    lines.push([row.date, s.name || d.studentName, s.school, s.grade, d.att, d.subj, d.unit, d.body, d.testName, d.score, d.max, d.hw, d.next, d.mood, d.cmt, d.teacher,
+    lines.push([d.mode === 'exam' ? '시험대비' : '학습관리', d.examRange, d.progress === null || d.progress === undefined ? '' : d.progress + '%', row.date, s.name || d.studentName, s.school, s.grade, d.att, d.subj, d.unit, d.body, d.testName, d.score, d.max, d.hw, d.next, d.mood, d.cmt, d.teacher,
       row.sent ? '완료' : '미전송', d.sendMethod === 'alimtalk' ? '알림톡' : d.sendMethod === 'phone' ? '휴대폰 문자' : d.sendMethod === 'manual' ? '직접' : '', at,
       DELIVERY_LABEL[d.delivery && d.delivery.state] || '', d.sentBy, ((s.teacherIds || []).map(id => (TEACHERS.get(id) || {}).name).filter(Boolean)).join('/')].map(cell).join(','));
   }

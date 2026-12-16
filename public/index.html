@@ -36,7 +36,15 @@ a{color:var(--brand)}
 <body>
 
 <style>
-.band{background:var(--brand);color:var(--on);padding:max(14px,env(safe-area-inset-top)) 16px 18px}
+.band{background:var(--brand);color:var(--on);padding:max(14px,env(safe-area-inset-top)) 16px 18px;transition:background .2s}
+body.exam{--brand:light-dark(#c2410c,#ff8a4c)}
+.modes{display:inline-grid;grid-template-columns:1fr 1fr;margin-top:12px;background:rgb(0 0 0/.18);border-radius:12px;padding:3px;gap:3px}
+.modes button{border:0;background:none;color:inherit;font-weight:700;font-size:15px;min-height:40px;padding:0 18px;border-radius:9px;opacity:.85}
+.modes [aria-pressed=true]{background:var(--bg);color:var(--brand);opacity:1}
+.prog{border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:grid;gap:8px}
+.prog h5{margin:0;font-size:14px;color:var(--mute)}
+.pbar{height:14px;border-radius:7px;background:var(--soft);overflow:hidden}.pbar i{display:block;height:100%;background:var(--brand)}
+.prow{display:flex;justify-content:space-between;gap:8px;font-size:14px}.prow b{font-size:22px;font-weight:900}
 .top{display:flex;align-items:flex-start;gap:8px}
 .brand{flex:1;font-weight:900;font-size:clamp(28px,7vw,36px);line-height:1.05;letter-spacing:-.02em}
 .brand small{display:block;font-size:13px;font-weight:500;opacity:.85;letter-spacing:0;margin-top:6px}
@@ -52,7 +60,8 @@ a{color:var(--brand)}
 .lo{border:0;background:rgb(255 255 255/.18);color:inherit;border-radius:99px;padding:4px 10px;font-size:12px;min-height:28px}
 </style>
 <header class="band"><div class="wrap">
-  <div class="top"><div class="brand">META 시험공부<small>메타과학학원 학습 기록</small></div><span class="alim" id="alimTag" hidden></span></div>
+  <div class="top"><div class="brand"><span id="brandT">META 학습관리</span><small>메타과학학원</small></div><span class="alim" id="alimTag" hidden></span></div>
+  <div class="modes" role="group" aria-label="앱 전환"><button type="button" data-mode="study">학습관리</button><button type="button" data-mode="exam">시험대비</button></div>
   <div class="sbox"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="q" type="search" placeholder="학생 이름 · 초성(ㄱㅁㅌ) · 학교" autocomplete="off" enterkeyhint="search"></div>
   <div class="stat"><span>재원 <b id="stN">–</b>명</span><span>카톡 전송 대기 <b id="stP">–</b>건</span><span id="stToday"></span></div>
   <div class="who2"><span id="meLine"></span><button class="lo" id="logout">로그아웃</button></div>
@@ -211,8 +220,9 @@ pre.tpl{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:1
     <p class="memo" id="stuMemo" hidden></p>
     <p class="hint" id="stuHint" hidden>최근 안내가 카카오톡이 아닌 문자로 갔습니다. 학부모님이 카톡을 쓰지 않거나, 카톡에 등록된 번호가 저장된 번호와 다를 수 있습니다.</p>
     <button class="btn pri big" id="newRec">오늘 학습 기록하기</button>
+    <div class="prog" id="prog" hidden><h5>시험범위 진도</h5><div class="prow"><span id="progRange"></span><b id="progPct"></b></div><div class="pbar"><i id="progBar"></i></div><span class="small" id="progDate"></span></div>
     <div class="trend" id="trend" hidden><h5>최근 테스트 정답률 (%)</h5><div class="tbs" id="trendBars"></div></div>
-    <div class="hh"><h5>학습 기록</h5><span class="small" id="hCount"></span></div>
+    <div class="hh"><h5 id="histT">학습 기록</h5><span class="small" id="hCount"></span></div>
     <div class="list" id="hist"></div>
   </div>
 </div></div>
@@ -239,6 +249,12 @@ pre.tpl{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:1
     <div class="row2"><label>날짜<input type="date" id="rDate" required></label><label>작성 강사<input id="rTeacher" placeholder="예: 민원장"></label></div>
     <fieldset><legend>출결</legend><div class="seg" data-f="att"></div></fieldset>
     <fieldset><legend>과목</legend><div class="seg" data-f="subj"></div></fieldset>
+    <fieldset id="examF"><legend>시험범위 진도</legend>
+      <input id="rRange" placeholder="시험범위 (예: 완자 1~3단원, 학교 프린트 1~20)">
+      <div class="prow" style="margin-top:8px;align-items:center"><span>범위 완료율</span><b id="rPctV">–</b></div>
+      <input id="rPct" type="range" min="0" max="100" step="5" value="0" aria-label="범위 완료율" style="min-height:44px;padding:0;border:0;background:none">
+      <div class="seg" id="pctQuick"><button type="button" data-p="25">25%</button><button type="button" data-p="50">50%</button><button type="button" data-p="75">75%</button><button type="button" data-p="100">100%</button><button type="button" data-p="">비우기</button></div>
+    </fieldset>
     <label>진도 · 단원<input id="rUnit" placeholder="예: Ⅰ-2 물질의 규칙성과 결합"></label>
     <label>학습 내용<textarea id="rBody" rows="4" placeholder="오늘 다룬 개념, 풀이한 문항, 오답 정리 등"></textarea></label>
     <fieldset><legend>확인 테스트</legend><div class="row3"><input id="rTest" placeholder="테스트 이름 (선택)"><input id="rScore" type="number" inputmode="decimal" step="any" placeholder="점수"><input id="rMax" type="number" inputmode="decimal" step="any" placeholder="만점"></div></fieldset>
@@ -350,6 +366,8 @@ const SEGS={att:['출석','지각','결석','보강'],subj:['통합과학','물�
 const GRADES=['','초5','초6','중1','중2','중3','고1','고2','고3','졸업','기타'];
 const phoneOk=p=>/^01\d{8,9}$/.test(String(p||'').replace(/\D/g,''));
 
+let mode=ls.get('meta.mode','study')==='exam'?'exam':'study';
+const inMode=r=>(r.mode||'study')===mode;
 let me={role:'admin',name:''},teachers=[],tFilter='',loaded=false,students=[],pending=[],recs=[],cfg={alimtalk:false,template:T.TEMPLATE},cur=null,editRec=null,editStu=null,msgRec=null,dlgCb=null,tt,busy=false;
 
 const toast=m=>{const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>{t.hidden=true},3200)};
@@ -427,6 +445,17 @@ function renderMe(){
   tf.innerHTML='<option value="">담당 강사: 전체</option><option value="-">담당 없음</option>'+teachers.map(t=>`<option value="${esc(t.id)}">${esc(t.name)}${t.active?'':' (중지)'}</option>`).join('');
   tf.value=[...tf.options].some(o=>o.value===v)?v:'';
 }
+function applyMode(){
+  document.body.classList.toggle('exam',mode==='exam');
+  document.querySelectorAll('.modes button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)));
+  $('#brandT').textContent=mode==='exam'?'META 시험대비':'META 학습관리';
+  document.title=mode==='exam'?'META 시험대비':'META 학습관리';
+  $('#newRec').textContent=mode==='exam'?'오늘 시험대비 기록하기':'오늘 학습 기록하기';
+  $('#histT').textContent=mode==='exam'?'시험대비 기록':'학습 기록';
+  document.querySelector('meta[name=theme-color]').content=mode==='exam'?'#c2410c':'#1d4fe0';
+}
+document.querySelector('.modes').addEventListener('click',e=>{const b=e.target.closest('[data-mode]');if(!b||b.dataset.mode===mode)return;mode=b.dataset.mode;ls.set('meta.mode',mode);applyMode();renderPending();renderHist();if(location.hash==='#log')renderLog();toast(mode==='exam'?'시험대비로 바꿨습니다.':'학습관리로 바꿨습니다.')});
+applyMode();
 function renderCfg(){
   const t=$('#alimTag');t.hidden=false;t.textContent=cfg.alimtalk?'알림톡 켜짐':'알림톡 준비 중';t.className='alim'+(cfg.alimtalk?' on':'');
   $('#sendHelp').textContent=cfg.alimtalk?'저장한 기록이 여기에 쌓입니다. ‘카톡 보내기’를 누르면 학부모 휴대폰으로 알림톡이 바로 갑니다.':'저장한 기록이 여기에 쌓입니다. 알림톡 설정 전까지는 문구를 복사해 학부모 채팅방에 붙여넣고 ‘전송 완료’로 표시하세요.';
@@ -475,7 +504,7 @@ function badge(r){
 function recCard(r,withName){
   const st=students.find(s=>s.id===r.studentId);
   const nm=st?st.name:(r.studentName||'');
-  const chips=[r.att,hasScore(r)&&'테스트 '+T.scoreText(r),r.hw&&'과제 '+r.hw,r.mood&&'태도 '+r.mood,r.teacher&&'작성 '+r.teacher,r.sent&&r.sentBy&&'보냄 '+r.sentBy].filter(Boolean);
+  const chips=[r.mode==='exam'&&r.examRange&&'범위 '+r.examRange,r.mode==='exam'&&r.progress!=null&&r.progress!==''&&'완료율 '+r.progress+'%',r.att,hasScore(r)&&'테스트 '+T.scoreText(r),r.hw&&'과제 '+r.hw,r.mood&&'태도 '+r.mood,r.teacher&&'작성 '+r.teacher,r.sent&&r.sentBy&&'보냄 '+r.sentBy].filter(Boolean);
   return `<article class="rec">
   <div class="rh">${withName?`<button class="lnk" data-act="stu" data-id="${esc(r.studentId)}">${esc(nm)}</button>`:''}<b>${esc(fmtD(r.date))}</b>${r.subj?`<span class="tag">${esc(r.subj)}</span>`:''}${badge(r)}</div>
   ${!r.sent&&r.sendStatus==='failed'&&r.sendError?`<p class="err">${esc(r.sendError)}</p>`:''}
@@ -486,9 +515,10 @@ function recCard(r,withName){
 </article>`;
 }
 function renderPending(){
-  $('#stP').textContent=loaded?pending.length:'–';
-  const b=$('#pBadge');b.textContent=pending.length;b.hidden=!pending.length;
-  const l=pending.slice().sort(cmpRec);
+  const pm=pending.filter(inMode);
+  $('#stP').textContent=loaded?pm.length:'–';
+  const b=$('#pBadge');b.textContent=pm.length;b.hidden=!pm.length;
+  const l=pm.slice().sort(cmpRec);
   const sendable=l.filter(r=>phoneOk((students.find(s=>s.id===r.studentId)||{}).phone));
   const sa=$('#sendAll');sa.hidden=!(cfg.alimtalk&&sendable.length);sa.textContent=`모두 보내기 (${sendable.length}건)`;
   $('#pList').innerHTML=l.length?l.map(r=>recCard(r,true)).join(''):'<p class="empty">전송 대기 중인 기록이 없습니다.</p>';
@@ -501,14 +531,17 @@ function renderStuHead(){
   $('#stuMemo').textContent=s.memo||'';$('#stuMemo').hidden=!s.memo;
 }
 function renderHist(){
-  const l=recs.slice().sort(cmpRec);
+  const l=recs.filter(inMode).sort(cmpRec);
+  const lp=mode==='exam'&&l.find(r=>r.progress!==null&&r.progress!==undefined&&r.progress!=='');
+  $('#prog').hidden=!lp;
+  if(lp){$('#progRange').textContent=lp.examRange||'시험범위';$('#progPct').textContent=lp.progress+'%';$('#progBar').style.width=lp.progress+'%';$('#progDate').textContent=fmtD(lp.date)+' 기준';}
   const lastAlim=l.find(r=>r.sent&&r.sendMethod==='alimtalk'&&(dState(r)==='kakao'||dState(r)==='sms'));
   $('#stuHint').hidden=!(lastAlim&&dState(lastAlim)==='sms');
   $('#hCount').textContent=l.length?`${l.length}건`:'';
   const tests=l.filter(r=>hasScore(r)&&r.max).slice(0,8).reverse();
   $('#trend').hidden=tests.length<2;
   $('#trendBars').innerHTML=tests.map(r=>{const p=Math.max(0,Math.min(100,Math.round(r.score/r.max*100)));return `<div class="tb"><span class="tv">${p}</span><span class="tbar"><i style="height:${p}%"></i></span><span class="tl">${esc(fmtShort(r.date))}</span></div>`}).join('');
-  $('#hist').innerHTML=l.length?l.map(r=>recCard(r,false)).join(''):'<p class="empty">아직 기록이 없습니다. 위 버튼으로 첫 기록을 남겨 보세요.</p>';
+  $('#hist').innerHTML=l.length?l.map(r=>recCard(r,false)).join(''):`<p class="empty">아직 ${mode==='exam'?'시험대비':'학습'} 기록이 없습니다. 위 버튼으로 첫 기록을 남겨 보세요.</p>`;
 }
 function openStu(id){
   if(!students.find(x=>x.id===id))return;
@@ -523,7 +556,12 @@ $('#newRec').addEventListener('click',()=>openRec(null));
 function openRec(r){
   const s=students.find(x=>x.id===(r?r.studentId:cur));
   editRec=r||null;
-  $('#recTitle').textContent=r?'기록 수정':'학습 기록';
+  const em=r?(r.mode==='exam'):mode==='exam';
+  $('#recTitle').textContent=(r?'기록 수정':'')+(r?'':(em?'시험대비 기록':'학습 기록'));
+  $('#examF').hidden=!em;
+  const prev=!r&&em?recs.filter(x=>x.mode==='exam').sort(cmpRec)[0]:null;
+  $('#rRange').value=r?(r.examRange||''):(prev?prev.examRange||'':'');
+  setPct(r?r.progress:(prev?prev.progress:null));
   $('#recWho').textContent=s?[s.name,stuLine(s)].filter(Boolean).join(' · '):(r?r.studentName:'');
   $('#rDate').value=r?r.date:today();
   $('#rTeacher').value=r?(r.teacher||''):(isAdm()?ls.get('meta.teacher',''):me.name);
@@ -535,10 +573,15 @@ function openRec(r){
   $('#ovRec .shb').scrollTop=0;
   open('ovRec');
 }
+function setPct(p){const has=p!==null&&p!==undefined&&p!=='';$('#rPct').value=has?p:0;$('#rPct').dataset.set=has?'1':'';$('#rPctV').textContent=has?p+'%':'–'}
+$('#rPct').addEventListener('input',e=>setPct(e.target.value));
+$('#pctQuick').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setPct(b.dataset.p===''?null:b.dataset.p)});
 $('#recF').addEventListener('submit',async e=>{
   e.preventDefault();
   const v=id=>$(id).value.trim();
   const d={studentId:editRec?editRec.studentId:cur,date:$('#rDate').value||today(),teacher:v('#rTeacher'),att:segGet('att'),subj:segGet('subj'),unit:v('#rUnit'),body:v('#rBody'),testName:v('#rTest'),score:$('#rScore').value,max:$('#rMax').value,hw:segGet('hw'),next:v('#rNext'),mood:segGet('mood'),cmt:v('#rCmt')};
+  d.mode=editRec?(editRec.mode||'study'):mode;
+  if(d.mode==='exam'){d.examRange=v('#rRange');d.progress=$('#rPct').dataset.set?$('#rPct').value:''}
   if(!d.body&&!d.unit&&!d.cmt&&d.score===''&&!d.att)return toast('진도, 학습 내용, 점수, 코멘트 중 하나는 입력해 주세요.');
   const btn=$('#recSave');btn.disabled=true;
   try{
@@ -701,7 +744,7 @@ async function loadLog(){
 }
 function renderLog(){
   const st=$('#lState').value,qn=$('#lQ').value.trim();
-  const l=logs.filter(r=>(!st||lstate(r)===st)&&(!qn||match(students.find(s=>s.id===r.studentId)||{name:r.studentName},qn)));
+  const l=logs.filter(r=>inMode(r)&&(!st||lstate(r)===st)&&(!qn||match(students.find(s=>s.id===r.studentId)||{name:r.studentName},qn)));
   $('#lCount').textContent=`${l.length}건`;
   $('#lList').innerHTML=l.length?l.map(r=>{
     const s=students.find(x=>x.id===r.studentId);const k=lstate(r);const [cls,lab]=LLABEL[k]||['wait',''];
