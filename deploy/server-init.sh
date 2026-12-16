@@ -1,7 +1,7 @@
 #!/bin/bash
-# META 시험공부 — 한국 서버(네이버 클라우드 / AWS Lightsail 서울, Ubuntu) 첫 부팅 자동 설치
-# 서버를 만들 때 Init Script(시작 스크립트)에 통째로 붙여넣습니다.
-# 아래 SETUP_TOKEN만 바꿔서 쓰세요. 설치 기록: /var/log/meta-setup.log
+# META study app - first-boot installer for a Korean server (Naver Cloud / AWS Lightsail Seoul, Ubuntu)
+# Paste the whole file into the server's Init Script. Change only SETUP_TOKEN. Log: /var/log/meta-setup.log
+# (ASCII only: Naver Cloud init scripts reject non-English text)
 SETUP_TOKEN="__SETUP_TOKEN__"
 PFID="KA01PF261212065038018tb66EcZ1KVY"
 TEMPLATE_ID="KA01TP261212070735348tDZd8TiSRr8"
@@ -25,14 +25,14 @@ curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' -o /etc
 apt-get update
 apt-get install -y caddy
 
-# 데이터베이스
+# database
 DBPASS=$(openssl rand -hex 16)
 sudo -u postgres psql -v ON_ERROR_STOP=1 -c "create user meta with password '$DBPASS';"
 sudo -u postgres psql -v ON_ERROR_STOP=1 -c "create database meta owner meta;"
 
-# 앱
+# app
 id meta >/dev/null 2>&1 || useradd --system --home "$APP" --shell /usr/sbin/nologin meta
-# 저장소에 접근될 때까지 최대 3시간 다시 시도
+# retry until the repository is reachable (up to 3 hours)
 for i in $(seq 1 360); do git clone --depth 1 "$REPO" "$APP" && break; rm -rf "$APP"; sleep 30; done
 test -d "$APP/.git"
 git config --global --add safe.directory "$APP"
@@ -50,7 +50,7 @@ chmod 600 /etc/meta-study.env
 
 cat > /etc/systemd/system/meta-study.service <<EOF
 [Unit]
-Description=META 시험공부
+Description=META study app
 After=network-online.target postgresql.service
 Wants=network-online.target
 
@@ -66,7 +66,7 @@ RestartSec=3
 WantedBy=multi-user.target
 EOF
 
-# HTTPS 주소: 서버 IP로 <IP>.sslip.io 주소를 만들고, 부팅할 때마다 다시 맞춥니다.
+# HTTPS host <ip-with-dashes>.sslip.io, recomputed on every boot
 cat > /usr/local/bin/meta-caddyfile <<'EOF'
 #!/bin/bash
 IP=$(curl -fsS --max-time 10 https://checkip.amazonaws.com | tr -d '[:space:]')
@@ -83,7 +83,7 @@ chmod 755 /usr/local/bin/meta-caddyfile
 mkdir -p /etc/systemd/system/caddy.service.d
 printf '[Service]\nExecStartPre=+/usr/local/bin/meta-caddyfile\n' > /etc/systemd/system/caddy.service.d/meta.conf
 
-# GitHub에 새 버전이 올라오면 5분 안에 자동 반영
+# pull new versions from GitHub every 5 minutes
 cat > /usr/local/bin/meta-update <<EOF
 #!/bin/bash
 set -e
@@ -99,7 +99,7 @@ fi
 EOF
 chmod 755 /usr/local/bin/meta-update
 
-# 매일 새벽 3시 30분 DB 백업 (30일 보관)
+# daily DB backup at 03:30, keep 30 days
 mkdir -p /var/backups/meta
 cat > /etc/cron.d/meta-study <<'EOF'
 */5 * * * * root /usr/local/bin/meta-update >> /var/log/meta-update.log 2>&1
@@ -110,4 +110,4 @@ systemctl daemon-reload
 systemctl enable --now meta-study
 systemctl enable caddy
 systemctl restart caddy
-echo "META 설치 완료: $(cat /etc/meta-study.url)"
+echo "META install done: $(cat /etc/meta-study.url)"
