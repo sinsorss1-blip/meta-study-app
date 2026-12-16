@@ -22,6 +22,11 @@ async function loadSettings() {
   const r = await q('select key, value from settings');
   for (const row of r.rows) S[row.key] = row.value;
   if (!S.sessionSecret) await saveSetting('sessionSecret', crypto.randomBytes(32).toString('hex'));
+  // 설정 코드를 따로 안 줬으면 서버가 하나 만들어 로그에 남깁니다 (처음 설정 전까지만)
+  if (!env.SETUP_TOKEN && !isConfigured()) {
+    if (!S.setupToken) await saveSetting('setupToken', crypto.randomBytes(6).toString('hex'));
+    console.log(`처음 설정 주소: /?setup=${S.setupToken}`);
+  }
   applySolapi();
 }
 async function saveSetting(key, value) {
@@ -239,7 +244,8 @@ app.post('/api/setup', wrap(async (req, res) => {
   if (isConfigured()) return res.status(409).json({ error: '이미 설정이 끝났습니다. 접속 코드로 들어와 주세요.' });
   const b = req.body || {};
   const token = String(b.token || '');
-  const ok = env.SETUP_TOKEN && token.length === env.SETUP_TOKEN.length && crypto.timingSafeEqual(Buffer.from(token), Buffer.from(env.SETUP_TOKEN));
+  const want = env.SETUP_TOKEN || S.setupToken || '';
+  const ok = want && token.length === want.length && crypto.timingSafeEqual(Buffer.from(token), Buffer.from(want));
   if (!ok) return res.status(403).json({ error: '설정 코드가 맞지 않습니다. 받은 주소 그대로 열어 주세요.' });
   const pw = String(b.password || '');
   if (pw.length < 6) return res.status(400).json({ error: '접속 코드는 6자 이상으로 정해 주세요.' });
@@ -352,7 +358,8 @@ app.delete('/api/records/:id', wrap(async (req, res) => { await q('delete from r
 /* 직접 보낸 경우(복사·붙여넣기) 전송 표시 */
 app.post('/api/records/:id/mark', wrap(async (req, res) => {
   const sent = !!(req.body && req.body.sent);
-  const out = await patchRecord(req.params.id, sent ? { sentAt: Date.now(), sendMethod: 'manual', sendStatus: 'ok', sendError: null } : { sentAt: null, sendMethod: null, sendStatus: null }, sent);
+  const method = req.body && req.body.method === 'phone' ? 'phone' : 'manual';
+  const out = await patchRecord(req.params.id, sent ? { sentAt: Date.now(), sendMethod: method, sendStatus: 'ok', sendError: null } : { sentAt: null, sendMethod: null, sendStatus: null }, sent);
   if (!out) return res.status(404).json({ error: '기록을 찾을 수 없습니다.' });
   res.json(out);
 }));
@@ -389,7 +396,7 @@ app.get('/api/export.csv', wrap(async (req, res) => {
     const d = row.data, s = row.s || {};
     const at = d.sentAt ? new Date(d.sentAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) : '';
     lines.push([row.date, s.name || d.studentName, s.school, s.grade, d.att, d.subj, d.unit, d.body, d.testName, d.score, d.max, d.hw, d.next, d.mood, d.cmt, d.teacher,
-      row.sent ? '완료' : '미전송', d.sendMethod === 'alimtalk' ? '알림톡' : d.sendMethod === 'manual' ? '직접' : '', at,
+      row.sent ? '완료' : '미전송', d.sendMethod === 'alimtalk' ? '알림톡' : d.sendMethod === 'phone' ? '휴대폰 문자' : d.sendMethod === 'manual' ? '직접' : '', at,
       DELIVERY_LABEL[d.delivery && d.delivery.state] || ''].map(cell).join(','));
   }
   const day = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' });

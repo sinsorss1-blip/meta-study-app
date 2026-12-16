@@ -415,7 +415,7 @@ function badge(r){
     if(st==='sms')return `<span class="badge warn">문자로 도착 ${t}</span>`;
     return `<span class="badge wait">발송 중 ${t}</span>`;
   }
-  if(r.sent)return `<span class="badge ok">전송 ${esc(fmtTs(r.sentAt))}</span>`;
+  if(r.sent)return `<span class="badge ok">${r.sendMethod==='phone'?'문자 전송':'전송'} ${esc(fmtTs(r.sentAt))}</span>`;
   if(r.sendStatus==='failed')return '<span class="badge hot">발송 실패</span>';
   return '<span class="badge hot">미전송</span>';
 }
@@ -429,7 +429,7 @@ function recCard(r,withName){
   ${r.sent&&dState(r)==='sms'?`<p class="hint">카카오톡으로 못 받아 문자로 갔습니다${r.delivery.reason?` (${esc(r.delivery.reason)})`:''}.</p>`:''}
   ${r.unit?`<p class="unit">${esc(r.unit)}</p>`:''}${r.body?`<p class="body">${esc(r.body)}</p>`:''}
   ${chips.length?`<div class="rf">${chips.map(x=>`<span>${esc(x)}</span>`).join('')}</div>`:''}
-  <div class="ra"><button class="btn kk" data-act="msg" data-id="${esc(r.id)}">${cfg.alimtalk&&!r.sent?'카톡 보내기':'카톡 문구'}</button><button class="btn" data-act="redit" data-id="${esc(r.id)}">수정</button><button class="btn ghost" data-act="rdel" data-id="${esc(r.id)}">삭제</button></div>
+  <div class="ra"><button class="btn kk" data-act="msg" data-id="${esc(r.id)}">${cfg.alimtalk&&!r.sent?(r.sendStatus==='failed'?'다시 보내기 / 문자':'카톡 보내기'):'카톡 문구'}</button><button class="btn" data-act="redit" data-id="${esc(r.id)}">수정</button><button class="btn ghost" data-act="rdel" data-id="${esc(r.id)}">삭제</button></div>
 </article>`;
 }
 function renderPending(){
@@ -508,6 +508,8 @@ function openMsg(r){
   $('#msgT').readOnly=cfg.alimtalk;
   msgActs();open('ovMsg');
 }
+const isIOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+function smsHref(phone,text){const n=String(phone||'').replace(/\D/g,'');return `sms:${n}${isIOS?'&':'?'}body=${encodeURIComponent(text)}`}
 function msgActs(){
   const r=msgRec,s=students.find(x=>x.id===r.studentId)||{},a=$('#msgActs'),h=$('#msgHelp');
   if(cfg.alimtalk){
@@ -516,7 +518,10 @@ function msgActs(){
       const st=dState(r);
       h.textContent=st==='kakao'?`${fmtTs(r.sentAt)}에 보낸 알림톡이 카카오톡으로 도착했습니다.`:st==='sms'?`카카오톡으로 못 받아 같은 내용이 문자로 도착했습니다${r.delivery.reason?' ('+r.delivery.reason+')':''}.`:`${fmtTs(r.sentAt)}에 보냈습니다. 도착 결과를 확인하는 중이며, 보통 1~2분 안에 표시됩니다.`;
       a.innerHTML=(st==='kakao'||st==='sms'?'':'<button class="btn big" data-m="check">결과 확인</button>')+'<button class="btn big" data-m="copy">문구 복사</button><button class="btn big" data-m="resend">다시 보내기</button>'}
-    else{h.textContent=ok?(r.sendStatus==='failed'?'지난 발송 실패: '+(r.sendError||'')+' 다시 보내 보세요.':'카카오 심사를 받은 문구 그대로 학부모 휴대폰으로 갑니다.'):'학부모 휴대폰 번호가 없어 알림톡을 보낼 수 없습니다. 학생 정보에 번호를 넣어 주세요.';
+    else if(r.sendStatus==='failed'&&ok){
+      h.textContent='카톡으로 못 보냈습니다: '+(r.sendError||'')+' — ‘휴대폰 문자로 보내기’를 누르면 이 휴대폰의 문자 앱에 번호와 내용이 채워진 채로 열립니다. 보낸 뒤 ‘문자 보냄 표시’를 눌러 주세요.';
+      a.innerHTML=`<a class="btn pri big" href="${esc(smsHref(s.phone,$('#msgT').value))}">휴대폰 문자로 보내기</a><button class="btn big" data-m="phone">문자 보냄 표시</button><button class="btn kk big" data-m="send">카톡 다시 보내기</button><button class="btn big" data-m="copy">문구 복사</button>`}
+    else{h.textContent=ok?'카카오 심사를 받은 문구 그대로 학부모 휴대폰으로 갑니다.':'학부모 휴대폰 번호가 없어 알림톡을 보낼 수 없습니다. 학생 정보에 번호를 넣어 주세요.';
       a.innerHTML=`<button class="btn big" data-m="copy">문구 복사</button><button class="btn kk big" data-m="send" ${ok?'':'disabled'}>카톡 보내기</button>`}
   }else{
     h.textContent='보내기 전에 문구를 고쳐도 됩니다. 고친 내용은 기록에 저장되지 않습니다.';
@@ -547,6 +552,9 @@ $('#msgActs').addEventListener('click',async e=>{
     catch(er){fail(er);msgActs()}
   }
   else if(m==='resend')confirmDlg('알림톡을 다시 보낼까요?','같은 내용이 학부모님께 한 번 더 갑니다.','다시 보내기',()=>doSend(true),false);
+  else if(m==='phone'){
+    try{const r=await api(`/api/records/${msgRec.id}/mark`,{method:'POST',body:{sent:true,method:'phone'}});msgRec=r;upsert(r);close('ovMsg');toast('문자로 보낸 걸로 표시했습니다.');renderPending();renderHist()}catch(er){fail(er)}
+  }
   else if(m==='mark'){
     try{const r=await api(`/api/records/${msgRec.id}/mark`,{method:'POST',body:{sent:!msgRec.sent}});msgRec=r;upsert(r);if(!r.sent&&!pending.some(x=>x.id===r.id))pending.push(r);
       if(r.sent){close('ovMsg');toast('전송 완료로 표시했습니다.')}else msgActs();renderPending();renderHist()}catch(er){fail(er)}
