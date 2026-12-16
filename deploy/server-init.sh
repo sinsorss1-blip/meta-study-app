@@ -11,6 +11,7 @@ APP=/opt/meta-study-app
 exec > /var/log/meta-setup.log 2>&1
 set -euxo pipefail
 export DEBIAN_FRONTEND=noninteractive
+export HOME=/root
 
 timedatectl set-timezone Asia/Seoul || true
 if [ ! -f /swapfile ]; then fallocate -l 1G /swapfile; chmod 600 /swapfile; mkswap /swapfile; swapon /swapfile; echo '/swapfile none swap sw 0 0' >> /etc/fstab; fi
