@@ -191,6 +191,22 @@ function tplFor(mode) {
   if (S.tplStudyV2Id) return { key: 'study_v2', id: S.tplStudyV2Id };
   return { key: 'study_v1', id: SOL.tpl };
 }
+/* 메시지의 '담당 선생님' = 학생에게 지정된 강사(조교 제외). 시험대비 명단에 강사가 없으면 같은 학생의 수업 명단 강사, 그래도 없으면 원장 */
+function leadFrom(stu, studyTwin) {
+  const pick = s => ((s && s.teacherIds) || []).map(id => TEACHERS.get(id)).filter(t => t && t.title !== '조교').map(t => t.name);
+  let n = pick(stu);
+  if (!n.length && studyTwin) n = pick(studyTwin);
+  return n.length ? n.join(', ') : adminName();
+}
+async function leadOf(stu) {
+  if (!stu) return adminName();
+  let twin = null;
+  if (stu.roster === 'exam') {
+    const r = await q(`select data from students where coalesce(data->>'roster','study') = 'study' and data->>'name' = $1 and coalesce(data->>'school','') = $2 limit 1`, [stu.name || '', stu.school || '']);
+    twin = r.rows[0] && r.rows[0].data;
+  }
+  return leadFrom(stu, twin);
+}
 async function sendAlimtalk(rec, stu) {
   const to = phoneOf(stu);
   if (!/^01\d{8,9}$/.test(to)) throw new Error('학부모 휴대폰 번호가 없거나 올바르지 않습니다.');
@@ -222,7 +238,8 @@ async function sendOne(id, force, user) {
   const rec = await getRecord(id);
   if (!rec) return { id, ok: false, error: '기록을 찾을 수 없습니다.' };
   if (rec.sent && rec.sendMethod === 'alimtalk' && !force) return { id, ok: false, error: '이미 알림톡으로 보낸 기록입니다.', already: true };
-  const stu = await getStudent(rec.studentId);
+  const stu0 = await getStudent(rec.studentId);
+  const stu = stu0 && { ...stu0, lead: await leadOf(stu0) };
   try {
     const r = await sendAlimtalk(rec, stu);
     const at = Date.now(), text = T.message(rec, stu, tplFor(rec.mode).key);
@@ -335,8 +352,24 @@ app.post('/api/logout', (req, res) => { res.set('Set-Cookie', `${COOKIE}=; Path=
 app.use('/api', (req, res, next) => {
   const u = validToken(readCookie(req, COOKIE));
   if (!u) return res.status(401).json({ error: '로그인이 필요합니다.' });
-  req.user = u; next();
+  req.user = u;
+  if (u.role !== 'admin') { // 누가 기록·발송했는지는 원장만 봄
+    const json = res.json.bind(res);
+    res.json = body => json(hideAuthors(body));
+  }
+  next();
 });
+const AUTHOR_KEYS = new Set(['teacher', 'teacherName', 'sentBy', 'createdBy', 'by']);
+function hideAuthors(v) {
+  if (Array.isArray(v)) return v.map(hideAuthors);
+  if (v && typeof v === 'object' && !(v instanceof Date)) {
+    if (v.role && v.name !== undefined && Object.keys(v).length <= 6 && !v.studentId) return v; // /api/me 등 본인 정보
+    const o = {};
+    for (const [k, x] of Object.entries(v)) if (!AUTHOR_KEYS.has(k)) o[k] = hideAuthors(x);
+    return o;
+  }
+  return v;
+}
 const isAdmin = req => req.user.role === 'admin';
 const adminOnly = (req, res, next) => isAdmin(req) ? next() : res.status(403).json({ error: '원장님만 할 수 있는 작업입니다.' });
 const canSee = (req, stu) => !!stu && (isAdmin(req) || (stu.teacherIds || []).includes(req.user.tid));
@@ -419,10 +452,12 @@ app.get('/api/bootstrap', wrap(async (req, res) => {
     q('select * from records where not sent and student_id = any($1) order by date desc, created_at desc limit 500', [ids])
   ]);
   const lastMap = Object.fromEntries(last.rows.map(r => [r.student_id, r.d]));
+  const study = (await q(`select data from students where coalesce(data->>'roster','study') = 'study'`)).rows.map(r => r.data);
+  const twinOf = d => d.roster === 'exam' ? study.find(x => x.name === d.name && (x.school || '') === (d.school || '')) : null;
   res.json({
     me: req.user,
     teachers: admin ? teacherList() : [],
-    students: s.rows.map(r => ({ ...stuRow(r), lastRecordAt: lastMap[r.id] || null })),
+    students: s.rows.map(r => ({ ...stuRow(r), lead: leadFrom(r.data, twinOf(r.data)), lastRecordAt: lastMap[r.id] || null })),
     pending: p.rows.map(recRow),
     config: { alimtalk: ALIM_ON, smsFallback: ALIM_ON && !!SOL.from, tpl: { study: tplFor('study').key, exam: tplFor('exam').key } }
   });

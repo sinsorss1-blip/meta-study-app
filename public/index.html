@@ -273,7 +273,7 @@ pre.tpl{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:1
   <div class="shh"><h3 id="recTitle">학습 기록</h3><button class="x" data-close aria-label="닫기">×</button></div>
   <form class="shb" id="recF">
     <div class="who" id="recWho"></div>
-    <div class="row2" style="align-items:end"><label>날짜<input type="date" id="rDate" required></label><div class="small" style="padding-bottom:6px">담당 <b id="rTeacher" style="color:var(--ink)"></b><br>로그인한 사람으로 자동 표기</div></div>
+    <div class="row2" style="align-items:end"><label>날짜<input type="date" id="rDate" required></label><div class="small" id="rWho" style="padding-bottom:6px">기록 <b id="rTeacher" style="color:var(--ink)"></b><br>원장만 볼 수 있음</div></div>
     <fieldset><legend>출결</legend><div class="seg" data-f="att"></div></fieldset>
     <fieldset id="subjF"><legend>과목</legend><div class="seg" data-f="subj"></div></fieldset>
     <fieldset id="examF"><legend>시험대비 교재 진행률 (권마다)</legend>
@@ -306,7 +306,7 @@ pre.tpl{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:1
 <div class="ov" id="ovClass" hidden><div class="sh">
   <div class="shh"><h3 id="clTitle">반 수업 기록</h3><button class="x" data-close aria-label="닫기">×</button></div>
   <form class="shb" id="clF">
-    <div class="row2" style="align-items:end"><label>날짜<input type="date" id="clDate" required></label><div class="small" style="padding-bottom:6px">담당 <b id="clTeacher" style="color:var(--ink)"></b><br>로그인한 사람으로 자동 표기</div></div>
+    <div class="row2" style="align-items:end"><label>날짜<input type="date" id="clDate" required></label><div class="small" id="clWho" style="padding-bottom:6px">기록 <b id="clTeacher" style="color:var(--ink)"></b><br>원장만 볼 수 있음</div></div>
     <p class="who" id="clLast" hidden></p>
     <fieldset><legend>반 공통 · 과목</legend><div class="seg" data-f="csubj"></div></fieldset>
     <label>진도 · 단원<input id="clUnit" placeholder="예: 1-2 역학적 에너지"></label>
@@ -333,7 +333,7 @@ pre.tpl{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:1
 <div class="ov" id="ovT" hidden><div class="sh">
   <div class="shh"><h3>강사 관리</h3><button class="x" data-close aria-label="닫기">×</button></div>
   <div class="shb">
-    <p class="small">강사·조교마다 고유 번호를 정해 주세요. 기록과 전송 내역에는 로그인한 사람의 이름과 구분(예: 김민수 조교)이 자동으로 남습니다. 강사는 그 번호로 로그인하고, 학생 정보에서 담당으로 지정된 학생만 봅니다. 번호는 숫자 4자리이며, 저장 후에는 다시 보이지 않으니 강사에게 바로 알려 주세요.</p>
+    <p class="small">강사·조교마다 고유 번호를 정해 주세요. 메시지의 ‘담당 선생님’에는 학생에게 지정된 강사 이름이 나가고(조교는 안 나감), 누가 기록·발송했는지는 원장만 볼 수 있습니다. 강사는 그 번호로 로그인하고, 학생 정보에서 담당으로 지정된 학생만 봅니다. 번호는 숫자 4자리이며, 저장 후에는 다시 보이지 않으니 강사에게 바로 알려 주세요.</p>
     <form id="tAddF" class="row2" autocomplete="off" style="align-items:end">
       <label>이름<input id="tName" placeholder="예: 김민수" required></label>
       <label>구분<select id="tTitle"><option>강사</option><option>조교</option></select></label>
@@ -353,10 +353,10 @@ pre.tpl{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:1
     <label>솔라피 API Secret<input id="cSecret" type="password" autocomplete="new-password" spellcheck="false"></label>
     <label>발신번호 (문자 대체 발송용, 비우면 대체 발송 안 함)<input id="cSender" inputmode="numeric" placeholder="예: 0621234567"></label>
     <label>채널 pfId<input id="cPf" spellcheck="false"></label>
-    <label>원장 표기 이름 (기록·전송 내역에 표시)<input id="cAdminName" placeholder="예: 민지홍 원장"></label>
+    <label>원장 표기 이름 (강사가 지정 안 된 학생은 메시지 ‘담당 선생님’에 이 이름)<input id="cAdminName" placeholder="예: 민지홍 원장"></label>
     <fieldset><legend>알림톡 템플릿 ID</legend>
       <label>① 학습 안내 (기존, 승인됨)<input id="cTpl" spellcheck="false"></label>
-      <label style="margin-top:8px">② 학습 안내 v2 — 과제율·다음 과제 (승인 후 입력)<input id="cTpl2" spellcheck="false" placeholder="비워 두면 ①로 보냄"></label>
+      <label style="margin-top:8px">② 학습 안내 v2 — 담당 선생님·과제율·다음 과제 (승인 후 입력)<input id="cTpl2" spellcheck="false" placeholder="비워 두면 ①로 보냄"></label>
       <label style="margin-top:8px">③ 시험대비 안내 (승인 후 입력)<input id="cTplE" spellcheck="false" placeholder="비워 두면 학습 안내로 보냄"></label>
     </fieldset>
     <label>새 접속 코드 (바꿀 때만)<input id="cPw" type="password" autocomplete="new-password" placeholder="6자 이상"></label>
@@ -408,7 +408,7 @@ pre.tpl{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:1
 
 <div class="toast" id="toast" role="status" hidden></div>
 
-<script src="/template.js?v=8"></script>
+<script src="/template.js?v=10"></script>
 <script>
 {
 const T=window.MetaTemplate;
@@ -568,7 +568,7 @@ const HWO=['','100','80','60','40','20','0','none'];
 const hwLab=v=>v===''?'과제 –':v==='none'?'과제 없음':v+'%';
 async function openClass(k){
   clName=k;clStus=students.filter(s=>isActive(s)&&clsKey(s)===k).sort(byName);
-  $('#clTitle').textContent=k+' 수업 기록';$('#clDate').value=today();$('#clTeacher').textContent=me.name;
+  $('#clTitle').textContent=k+' 수업 기록';$('#clDate').value=today();$('#clTeacher').textContent=me.name;$('#clWho').hidden=!isAdm();
   for(const id of ['#clUnit','#clBody','#clTest','#clMax','#clNext'])$(id).value='';
   segSet('csubj',ls.get('meta.subj',''));$('#clLast').hidden=true;$('#clHwNote').textContent='';
   $('#clCnt').textContent=clStus.length+'명';
@@ -636,7 +636,7 @@ function recCard(r,withName){
   const st=students.find(s=>s.id===r.studentId);
   const nm=st?st.name:(r.studentName||'');
   const hwt=T.hwText(r);
-  const chips=[r.mode==='exam'&&T.booksText(r)&&'교재 '+T.booksText(r),r.att,hasScore(r)&&'테스트 '+T.scoreText(r),hwt&&'과제 '+hwt,r.mood&&'태도 '+r.mood,r.teacher&&'담당 '+r.teacher,r.sent&&r.sentBy&&'보냄 '+r.sentBy].filter(Boolean);
+  const chips=[r.mode==='exam'&&T.booksText(r)&&'교재 '+T.booksText(r),r.att,hasScore(r)&&'테스트 '+T.scoreText(r),hwt&&'과제 '+hwt,r.mood&&'태도 '+r.mood,isAdm()&&r.teacher&&'기록 '+r.teacher,r.sent&&r.sentBy&&'보냄 '+r.sentBy].filter(Boolean);
   return `<article class="rec">
   <div class="rh">${withName?`<button class="lnk" data-act="stu" data-id="${esc(r.studentId)}">${esc(nm)}</button>`:''}<b>${esc(fmtD(r.date))}</b>${(r.mode==='exam'?r.examSubject:r.subj)?`<span class="tag">${esc(r.mode==='exam'?r.examSubject:r.subj)}</span>`:''}${badge(r)}</div>
   ${!r.sent&&r.sendStatus==='failed'&&r.sendError?`<p class="err">${esc(r.sendError)}</p>`:''}
@@ -703,7 +703,7 @@ function openRec(r){
   $('#rBody').placeholder=em?'예: 기출 3개년 풀이, 서술형 대비, 오답 정리':'오늘 다룬 개념, 풀이한 문항, 오답 정리 등';
   $('#recWho').textContent=s?[s.name,stuLine(s)].filter(Boolean).join(' · '):(r?r.studentName:'');
   $('#rDate').value=r?r.date:today();
-  $('#rTeacher').textContent=r?(r.teacher||'-'):me.name;
+  $('#rTeacher').textContent=r?(r.teacher||'-'):me.name;$('#rWho').hidden=!isAdm();
   segSet('att',r?r.att:'출석');segSet('subj',r?r.subj:ls.get('meta.subj',''));segSet('mood',r?r.mood:'');
   if(!r&&!em&&s&&clsKey(s)){const k=clsKey(s);api('/api/class-last?cls='+encodeURIComponent(k)).then(L=>{if(L&&!editRec&&$('#ovRec').hidden===false&&!$('#rUnit').value){if(L.subj)segSet('subj',L.subj);$('#rUnit').value=L.unit||''}}).catch(()=>{})}
   segSet('hwRate',r?(r.hwRate==='none'?'과제 없음':(r.hwRate!=null&&r.hwRate!==''?r.hwRate+'%':'')):'');
@@ -905,7 +905,7 @@ function renderLog(){
   $('#lList').innerHTML=l.length?l.map(r=>{
     const s=students.find(x=>x.id===r.studentId);const k=lstate(r);const [cls,lab]=LLABEL[k]||['wait',''];
     const when=r.sent?r.sentAt:r.failedAt;const n=(r.sendLog||[]).length;
-    const meta=[fmtTs(when),METHOD[r.sendMethod]||'알림톡',r.sentBy&&'보낸 사람 '+r.sentBy,isAdm()&&s&&tNames(s).length&&'담당 '+tNames(s).join(', '),n>1&&`발송 ${n}회`].filter(Boolean).join(' · ');
+    const meta=[fmtTs(when),METHOD[r.sendMethod]||'알림톡',isAdm()&&r.sentBy&&'보낸 사람 '+r.sentBy,isAdm()&&s&&tNames(s).length&&'담당 '+tNames(s).join(', '),n>1&&`발송 ${n}회`].filter(Boolean).join(' · ');
     return `<button class="lrow" data-act="logmsg" data-id="${esc(r.id)}"><span class="l1"><b>${esc(s?s.name:r.studentName)}</b><span class="small">${esc(fmtD(r.date))}${(r.mode==='exam'?r.examSubject:r.subj)?' · '+esc(r.mode==='exam'?r.examSubject:r.subj):''}${r.teacher?' · '+esc(r.teacher):''}</span><span class="badge ${cls}">${esc(lab)}</span></span><small>${esc(meta)}</small>${k==='failed'&&r.sendError?`<small style="color:var(--hot)">${esc(r.sendError)}</small>`:''}${k==='sms'&&r.delivery&&r.delivery.reason?`<small>카톡 미수신: ${esc(r.delivery.reason)}</small>`:''}</button>`}).join(''):'<p class="empty">이 조건에 맞는 전송 내역이 없습니다.</p>';
 }
 ['#lDays','#lTeacher'].forEach(id=>$(id).addEventListener('change',loadLog));
