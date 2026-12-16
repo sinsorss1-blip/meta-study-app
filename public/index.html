@@ -47,11 +47,15 @@ a{color:var(--brand)}
 .sbox svg{position:absolute;left:16px;top:16px;width:22px;height:22px;fill:none;stroke:var(--mute);stroke-width:2.2}
 .stat{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:12px;font-size:14px;opacity:.95}
 .stat b{font-size:18px;font-weight:900}
+.who2{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:13px;opacity:.9}
+.who2 b{font-weight:800}
+.lo{border:0;background:rgb(255 255 255/.18);color:inherit;border-radius:99px;padding:4px 10px;font-size:12px;min-height:28px}
 </style>
 <header class="band"><div class="wrap">
   <div class="top"><div class="brand">META 시험공부<small>메타과학학원 학습 기록</small></div><span class="alim" id="alimTag" hidden></span></div>
   <div class="sbox"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="q" type="search" placeholder="학생 이름 · 초성(ㄱㅁㅌ) · 학교" autocomplete="off" enterkeyhint="search"></div>
   <div class="stat"><span>재원 <b id="stN">–</b>명</span><span>카톡 전송 대기 <b id="stP">–</b>건</span><span id="stToday"></span></div>
+  <div class="who2"><span id="meLine"></span><button class="lo" id="logout">로그아웃</button></div>
 </div></header>
 
 <style>
@@ -90,13 +94,15 @@ h2{font-size:20px;margin:0;font-weight:800}
   <section id="v-manage" hidden>
     <div class="vh"><h2>학생 관리</h2><button class="btn pri" data-act="add-stu">학생 추가</button></div>
     <div class="tools">
+      <button class="btn pri" id="tBtn">강사 관리</button>
       <button class="btn" id="bulkBtn">엑셀 명단 붙여넣기</button>
       <a class="btn" href="/api/export.csv">기록 엑셀 백업</a>
       <button class="btn" id="setBtn">알림톡 설정</button>
       <label class="chk"><input type="checkbox" id="showAll">휴원·퇴원 포함</label>
+      <select id="tFilter" aria-label="담당 강사별 보기" style="width:auto;min-height:44px"></select>
     </div>
     <div id="mList" class="list"></div>
-    <p class="tip">선생님들은 이 주소와 접속 코드로 들어오면 같은 명단과 기록을 함께 씁니다. 휴대폰 브라우저 메뉴의 ‘홈 화면에 추가’로 앱처럼 쓸 수 있습니다. <button class="btn ghost" id="logout" style="min-height:32px;padding:0 6px;font-size:13px">로그아웃</button></p>
+    <p class="tip">강사는 ‘강사 관리’에서 정해 준 고유 번호로 로그인하고, 담당으로 지정된 학생만 봅니다. 원장 접속 코드로 들어오면 모든 학생이 보입니다. 휴대폰 브라우저 메뉴의 ‘홈 화면에 추가’로 앱처럼 쓸 수 있습니다.</p>
   </section>
 </main>
 
@@ -164,6 +170,9 @@ textarea{resize:vertical;line-height:1.5}
 .body{margin:0;white-space:pre-line;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;font-size:15px}
 .rf{display:flex;flex-wrap:wrap;gap:6px}.rf span{font-size:13px;color:var(--mute);background:var(--soft);padding:2px 8px;border-radius:8px}
 .ra{display:flex;gap:8px;flex-wrap:wrap}.ra .btn{padding:0 14px;font-size:14px}
+.trow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:var(--card)}
+.trow b{flex:1;font-size:16px;min-width:6em}
+.trow .btn{min-height:40px;padding:0 12px;font-size:14px}
 .to{font-size:15px;background:var(--soft);padding:10px 12px;border-radius:10px;line-height:1.6}
 #msgT{min-height:320px;font-size:15px;line-height:1.65}
 .acts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
@@ -199,6 +208,7 @@ pre.tpl{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:1
     <div class="row2"><label>학교<input id="sSchool" placeholder="예: 보문고"></label><label>학년<select id="sGrade"></select></label></div>
     <div class="row2"><label>반<input id="sCls" placeholder="예: 고1 통합과학 A"></label><label>상태<select id="sStatus"><option>재원</option><option>휴원</option><option>퇴원</option></select></label></div>
     <label>학부모 휴대폰<input id="sPhone" type="tel" inputmode="tel" placeholder="010-0000-0000"></label>
+    <fieldset><legend>담당 강사 (여러 명 가능)</legend><div class="seg" id="sTeachers"></div><p class="small" id="sTeachersNone" hidden>등록된 강사가 없습니다. ‘강사 관리’에서 먼저 등록해 주세요.</p></fieldset>
     <label>메모<textarea id="sMemo" rows="2" placeholder="목표 대학, 약한 단원 등"></textarea></label>
     <p class="small">알림톡은 ‘학부모 휴대폰’ 번호로 갑니다.</p>
     <div class="foot"><button type="submit" class="btn pri big">저장</button></div>
@@ -227,10 +237,23 @@ pre.tpl{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:1
 <div class="ov" id="ovBulk" hidden><div class="sh">
   <div class="shh"><h3>엑셀 명단 붙여넣기</h3><button class="x" data-close aria-label="닫기">×</button></div>
   <div class="shb">
-    <p class="small">엑셀에서 아래 순서대로 열을 골라 복사한 뒤 붙여넣으세요. 한 줄에 학생 한 명이며, 쉼표로 구분해도 됩니다. 이름과 학교가 같은 학생은 건너뜁니다.<br><b>이름 · 학교 · 학년 · 반 · 학부모 휴대폰</b></p>
-    <textarea id="bkT" rows="9" placeholder="김민수	보문고	고1	A반	010-1234-5678"></textarea>
+    <p class="small">엑셀에서 아래 순서대로 열을 골라 복사한 뒤 붙여넣으세요. 한 줄에 학생 한 명이며, 쉼표로 구분해도 됩니다. 이름과 학교가 같은 학생은 건너뜁니다.<br><b>이름 · 학교 · 학년 · 반 · 학부모 휴대폰 · 담당 강사</b><br>담당 강사는 ‘강사 관리’에 등록한 이름으로 적고, 여러 명이면 / 로 나눕니다(예: 김선생/이선생). 비워 두면 나중에 학생별로 지정하면 됩니다.</p>
+    <textarea id="bkT" rows="9" placeholder="김민수	보문고	고1	A반	010-1234-5678	김선생"></textarea>
     <p class="small" id="bkInfo"></p>
     <button class="btn pri big" id="bkGo">명단 저장</button>
+  </div>
+</div></div>
+
+<div class="ov" id="ovT" hidden><div class="sh">
+  <div class="shh"><h3>강사 관리</h3><button class="x" data-close aria-label="닫기">×</button></div>
+  <div class="shb">
+    <p class="small">강사마다 고유 번호를 정해 주세요. 강사는 그 번호로 로그인하고, 학생 정보에서 담당으로 지정된 학생만 봅니다. 번호는 띄어쓰기 없이 6~20자이며, 저장 후에는 다시 보이지 않으니 강사에게 바로 알려 주세요.</p>
+    <form id="tAddF" class="row2" autocomplete="off" style="align-items:end">
+      <label>강사 이름<input id="tName" placeholder="예: 김선생" required></label>
+      <label>고유 번호<input id="tCode" inputmode="numeric" placeholder="예: 482913" required></label>
+      <button class="btn pri" type="submit" style="grid-column:1/-1">강사 등록</button>
+    </form>
+    <div class="list" id="tList"></div>
   </div>
 </div></div>
 
@@ -284,8 +307,8 @@ pre.tpl{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:1
 <div class="ov" id="ovLogin" hidden><div class="sh dlg">
   <form class="shb" id="loginF">
     <h3 style="margin:0;font-size:24px;font-weight:900">META 시험공부</h3>
-    <p>원장님께 받은 접속 코드를 입력하세요. 이 기기에서는 180일 동안 다시 묻지 않습니다.</p>
-    <input id="loginP" type="password" autocomplete="current-password" placeholder="접속 코드" required>
+    <p>원장님은 원장 접속 코드, 선생님은 원장님께 받은 고유 번호를 입력하세요. 이 기기에서는 180일 동안 다시 묻지 않습니다.</p>
+    <input id="loginP" type="password" autocomplete="current-password" placeholder="접속 코드 / 고유 번호" required>
     <p class="err" id="loginE"></p>
     <button class="btn pri big" type="submit">들어가기</button>
   </form>
@@ -311,7 +334,7 @@ const SEGS={att:['출석','지각','결석','보강'],subj:['통합과학','물�
 const GRADES=['','초5','초6','중1','중2','중3','고1','고2','고3','졸업','기타'];
 const phoneOk=p=>/^01\d{8,9}$/.test(String(p||'').replace(/\D/g,''));
 
-let loaded=false,students=[],pending=[],recs=[],cfg={alimtalk:false,template:T.TEMPLATE},cur=null,editRec=null,editStu=null,msgRec=null,dlgCb=null,tt,busy=false;
+let me={role:'admin',name:''},teachers=[],tFilter='',loaded=false,students=[],pending=[],recs=[],cfg={alimtalk:false,template:T.TEMPLATE},cur=null,editRec=null,editStu=null,msgRec=null,dlgCb=null,tt,busy=false;
 
 const toast=m=>{const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>{t.hidden=true},3200)};
 const note=m=>{const n=$('#note');n.textContent=m||'';n.hidden=!m};
@@ -351,7 +374,7 @@ route();
 $('#stToday').textContent='오늘 '+fmtD(today());
 
 /* segmented choices */
-document.querySelectorAll('.seg').forEach(s=>{
+document.querySelectorAll('.seg[data-f]').forEach(s=>{
   s.innerHTML=SEGS[s.dataset.f].map(v=>`<button type="button" aria-pressed="false" data-v="${v}">${v}</button>`).join('');
   s.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const on=b.getAttribute('aria-pressed')==='true';s.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed','false'));if(!on)b.setAttribute('aria-pressed','true')});
 });
@@ -363,8 +386,8 @@ $('#sGrade').innerHTML=GRADES.map(g=>`<option value="${g}">${g||'선택'}</optio
 async function refresh(){
   try{
     const j=await api('/api/bootstrap');
-    students=j.students;pending=j.pending;cfg=j.config;loaded=true;note('');
-    renderCfg();renderStudents();renderPending();if(cur)renderStuHead();
+    me=j.me||me;teachers=j.teachers||[];students=j.students;pending=j.pending;cfg=j.config;loaded=true;note('');
+    renderMe();renderCfg();renderStudents();renderPending();if(cur)renderStuHead();if(!$('#ovT').hidden)renderTeachers();
   }catch(e){if(!e.auth){loaded=true;note('서버에 연결할 수 없습니다. '+(e.message||''));renderStudents()}}
 }
 async function loadHist(){
@@ -376,6 +399,18 @@ const reloadAll=()=>{refresh();loadHist()};
 setInterval(()=>{if(document.visibilityState==='visible'&&!stack.some(s=>s!=='ovStu'))reloadAll()},20000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')reloadAll()});
 
+const isAdm=()=>me.role==='admin';
+function renderMe(){
+  $('#meLine').innerHTML=isAdm()?'<b>원장</b> (전체 관리)':`<b>${esc(me.name)}</b> 선생님 · 담당 학생만 보입니다`;
+  $('.tabs [data-v="manage"]').hidden=!isAdm();
+  document.querySelector('.tabs').style.gridTemplateColumns=isAdm()?'':'repeat(2,1fr)';
+  if(!isAdm()&&location.hash==='#manage')location.hash='students';
+  $('#stuEdit').hidden=!isAdm();
+  const tf=$('#tFilter');const v=tFilter;
+  tf.hidden=!teachers.length;
+  tf.innerHTML='<option value="">담당 강사: 전체</option><option value="-">담당 없음</option>'+teachers.map(t=>`<option value="${esc(t.id)}">${esc(t.name)}${t.active?'':' (중지)'}</option>`).join('');
+  tf.value=[...tf.options].some(o=>o.value===v)?v:'';
+}
 function renderCfg(){
   const t=$('#alimTag');t.hidden=false;t.textContent=cfg.alimtalk?'알림톡 켜짐':'알림톡 준비 중';t.className='alim'+(cfg.alimtalk?' on':'');
   $('#sendHelp').textContent=cfg.alimtalk?'저장한 기록이 여기에 쌓입니다. ‘카톡 보내기’를 누르면 학부모 휴대폰으로 알림톡이 바로 갑니다.':'저장한 기록이 여기에 쌓입니다. 알림톡 설정 전까지는 문구를 복사해 학부모 채팅방에 붙여넣고 ‘전송 완료’로 표시하세요.';
@@ -386,8 +421,9 @@ const stuLine=s=>[s.school,s.grade,s.cls].filter(Boolean).join(' · ');
 const isActive=s=>(s.status||'재원')==='재원';
 const byName=(a,b)=>(a.name||'').localeCompare(b.name||'','ko');
 const match=(s,q)=>{if(!q)return true;q=q.replace(/\s/g,'');const n=(s.name||'').replace(/\s/g,'');if(/^[ㄱ-ㅎ]+$/.test(q))return cho(n).includes(q);return n.includes(q)||(s.school||'').includes(q)||(s.cls||'').includes(q)};
-const item=(s,act)=>`<button class="item" data-act="${act}" data-id="${esc(s.id)}"><span class="av">${esc((s.name||'?')[0])}</span><span class="it"><b>${esc(s.name)}</b><small>${esc(stuLine(s)||'학교 정보 없음')}</small></span><span class="meta">${isActive(s)?'':`<em>${esc(s.status)}</em>`}${s.lastRecordAt?`<span>${esc(fmtShort(s.lastRecordAt))} 기록</span>`:''}</span></button>`;
-const emptyStu=go=>loaded?`<div class="empty"><p>아직 등록된 학생이 없습니다.</p>${go?'<button class="btn pri" data-act="go-manage">학생 등록하러 가기</button>':'<p>‘학생 추가’나 ‘엑셀 명단 붙여넣기’로 시작하세요.</p>'}</div>`:'<p class="empty">학생 목록을 불러오는 중…</p>';
+const tNames=s=>(s.teacherIds||[]).map(id=>(teachers.find(t=>t.id===id)||{}).name).filter(Boolean);
+const item=(s,act)=>`<button class="item" data-act="${act}" data-id="${esc(s.id)}"><span class="av">${esc((s.name||'?')[0])}</span><span class="it"><b>${esc(s.name)}</b><small>${esc(stuLine(s)||'학교 정보 없음')}</small>${isAdm()&&teachers.length?`<small>${tNames(s).length?'담당 '+esc(tNames(s).join(', ')):'<em style="font-style:normal;color:var(--hot)">담당 강사 없음</em>'}</small>`:''}</span><span class="meta">${isActive(s)?'':`<em>${esc(s.status)}</em>`}${s.lastRecordAt?`<span>${esc(fmtShort(s.lastRecordAt))} 기록</span>`:''}</span></button>`;
+const emptyStu=go=>!loaded?'<p class="empty">학생 목록을 불러오는 중…</p>':!isAdm()?'<div class="empty"><p>담당으로 지정된 학생이 없습니다.</p><p>원장님께 담당 학생 지정을 요청해 주세요.</p></div>':`<div class="empty"><p>아직 등록된 학생이 없습니다.</p>${go?'<button class="btn pri" data-act="go-manage">학생 등록하러 가기</button>':'<p>‘학생 추가’나 ‘엑셀 명단 붙여넣기’로 시작하세요.</p>'}</div>`;
 function renderStudents(){
   const q=$('#q').value.trim();
   const act=students.filter(isActive);
@@ -395,11 +431,12 @@ function renderStudents(){
   const list=(q?students:act).filter(s=>match(s,q)).sort(byName);
   $('#sCount').textContent=q?`${list.length}명`:'';
   $('#sList').innerHTML=list.length?list.map(s=>item(s,'stu')).join(''):(students.length?`<p class="empty">“${esc(q)}”에 맞는 학생이 없습니다.</p>`:emptyStu(true));
-  const ml=($('#showAll').checked?students.slice():act).sort(byName);
+  const ml=($('#showAll').checked?students.slice():act).filter(s=>!tFilter||(tFilter==='-'?!(s.teacherIds||[]).length:(s.teacherIds||[]).includes(tFilter))).sort(byName);
   $('#mList').innerHTML=ml.length?ml.map(s=>item(s,'sedit')).join(''):(students.length?'<p class="empty">재원 학생이 없습니다.</p>':emptyStu(false));
 }
 $('#q').addEventListener('input',()=>{if(location.hash&&location.hash!=='#students')location.hash='students';renderStudents()});
 $('#showAll').addEventListener('change',renderStudents);
+$('#tFilter').addEventListener('change',e=>{tFilter=e.target.value;renderStudents()});
 
 /* records */
 const hasScore=r=>r.score!==null&&r.score!==undefined&&r.score!=='';
@@ -472,7 +509,7 @@ function openRec(r){
   $('#recTitle').textContent=r?'기록 수정':'학습 기록';
   $('#recWho').textContent=s?[s.name,stuLine(s)].filter(Boolean).join(' · '):(r?r.studentName:'');
   $('#rDate').value=r?r.date:today();
-  $('#rTeacher').value=r?(r.teacher||''):ls.get('meta.teacher','');
+  $('#rTeacher').value=r?(r.teacher||''):(isAdm()?ls.get('meta.teacher',''):me.name);
   segSet('att',r?r.att:'출석');segSet('subj',r?r.subj:ls.get('meta.subj',''));segSet('hw',r?r.hw:'');segSet('mood',r?r.mood:'');
   $('#rUnit').value=r?(r.unit||''):'';$('#rBody').value=r?(r.body||''):'';$('#rTest').value=r?(r.testName||''):'';
   $('#rScore').value=r&&hasScore(r)?r.score:'';$('#rMax').value=r?(r.max??''):ls.get('meta.max','');
@@ -576,11 +613,15 @@ const SF={sName:'name',sSchool:'school',sGrade:'grade',sCls:'cls',sStatus:'statu
 function openSF(s){
   editStu=s||null;$('#sfTitle').textContent=s?'학생 정보 수정':'학생 추가';
   for(const[k,f]of Object.entries(SF))$('#'+k).value=s?(s[f]??(k==='sStatus'?'재원':'')):(k==='sStatus'?'재원':'');
+  const sel=new Set(s?(s.teacherIds||[]):(tFilter&&tFilter!=='-'?[tFilter]:[]));
+  $('#sTeachers').innerHTML=teachers.map(t=>`<button type="button" data-tid="${esc(t.id)}" aria-pressed="${sel.has(t.id)}">${esc(t.name)}${t.active?'':' (중지)'}</button>`).join('');
+  $('#sTeachersNone').hidden=!!teachers.length;
   $('#sDel').hidden=!s;$('#ovSF .shb').scrollTop=0;open('ovSF');
 }
 $('#sf').addEventListener('submit',async e=>{
   e.preventDefault();
   const d={};for(const[k,f]of Object.entries(SF))d[f]=$('#'+k).value.trim();
+  d.teacherIds=[...document.querySelectorAll('#sTeachers [aria-pressed="true"]')].map(b=>b.dataset.tid);
   if(!d.name)return toast('이름을 입력해 주세요.');
   if(d.phone&&!phoneOk(d.phone))return toast('학부모 휴대폰 번호를 확인해 주세요. (예: 010-1234-5678)');
   try{if(editStu)await api('/api/students/'+editStu.id,{method:'PUT',body:d});else await api('/api/students',{method:'POST',body:d});
@@ -588,12 +629,41 @@ $('#sf').addEventListener('submit',async e=>{
 });
 $('#sDel').addEventListener('click',()=>{const s=editStu;confirmDlg(`${s.name} 학생을 삭제할까요?`,'학습 기록은 남지만 학생 목록과 검색에서 사라집니다. 그만둔 학생은 상태를 ‘퇴원’으로 바꾸는 방법도 있습니다.','삭제',async()=>{try{await api('/api/students/'+s.id,{method:'DELETE'});close('ovSF');if(cur===s.id)close('ovStu');toast('삭제했습니다.');refresh()}catch(e){fail(e)}},true)});
 
+$('#sTeachers').addEventListener('click',e=>{const b=e.target.closest('button');if(b)b.setAttribute('aria-pressed',String(b.getAttribute('aria-pressed')!=='true'))});
+
+/* teachers (원장 전용) */
+function renderTeachers(){
+  $('#tList').innerHTML=teachers.length?teachers.map(t=>{const n=students.filter(s=>(s.teacherIds||[]).includes(t.id)).length;
+    return `<div class="trow"><b>${esc(t.name)}</b><span class="tag">${t.active?'사용 중':'중지됨'}</span><span class="small">담당 ${n}명</span>
+    <button class="btn" data-t="code" data-id="${esc(t.id)}">번호 변경</button><button class="btn" data-t="${t.active?'off':'on'}" data-id="${esc(t.id)}">${t.active?'사용 중지':'다시 사용'}</button><button class="btn ghost" data-t="del" data-id="${esc(t.id)}">삭제</button></div>`}).join(''):'<p class="empty">아직 등록된 강사가 없습니다.</p>';
+}
+$('#tBtn').addEventListener('click',()=>{renderTeachers();open('ovT')});
+$('#tAddF').addEventListener('submit',async e=>{
+  e.preventDefault();
+  try{teachers=await api('/api/teachers',{method:'POST',body:{name:$('#tName').value.trim(),code:$('#tCode').value.trim()}});
+    toast(`${$('#tName').value.trim()} 선생님을 등록했습니다. 고유 번호를 바로 알려 주세요.`);$('#tName').value='';$('#tCode').value='';renderTeachers();renderMe();renderStudents()}catch(er){fail(er)}
+});
+$('#tList').addEventListener('click',async e=>{
+  const b=e.target.closest('[data-t]');if(!b)return;const id=b.dataset.id,t=teachers.find(x=>x.id===id);if(!t)return;
+  const put=async body=>{try{teachers=await api('/api/teachers/'+id,{method:'PUT',body});renderTeachers();renderMe();renderStudents();return true}catch(er){fail(er);return false}};
+  if(b.dataset.t==='code'){
+    const row=b.closest('.trow');if(row.querySelector('form'))return;
+    const f=document.createElement('form');f.className='row2';f.style.cssText='width:100%;align-items:end';
+    f.innerHTML='<label>새 고유 번호<input inputmode="numeric" required></label><button class="btn pri" type="submit">변경</button>';
+    row.appendChild(f);f.querySelector('input').focus();
+    f.addEventListener('submit',async ev=>{ev.preventDefault();if(await put({code:f.querySelector('input').value.trim()}))toast(`${t.name} 선생님 번호를 바꿨습니다. 새 번호를 알려 주세요.`)});
+  }
+  else if(b.dataset.t==='off')confirmDlg(`${t.name} 선생님을 사용 중지할까요?`,'바로 로그아웃되고 다시 들어올 수 없습니다. 담당 지정과 기록은 그대로 남아 ‘다시 사용’으로 되돌릴 수 있습니다.','사용 중지',()=>put({active:false}),true);
+  else if(b.dataset.t==='on')put({active:true});
+  else if(b.dataset.t==='del')confirmDlg(`${t.name} 선생님을 삭제할까요?`,'강사 등록과 학생 담당 지정이 지워집니다. 작성한 학습 기록은 남습니다. 되돌릴 수 없습니다.','삭제',async()=>{try{teachers=await api('/api/teachers/'+id,{method:'DELETE'});renderTeachers();refresh()}catch(er){fail(er)}},true);
+});
+
 /* confirm */
 function confirmDlg(t,b,ok,cb,danger){$('#dlgT').textContent=t;$('#dlgB').textContent=b;const o=$('#dlgOk');o.textContent=ok;o.style.background=danger?'var(--hot)':'';o.style.color=danger?'#fff':'';dlgCb=cb;open('ovDlg')}
 $('#dlgOk').addEventListener('click',()=>{close('ovDlg');if(dlgCb)dlgCb();dlgCb=null});
 
 /* bulk import */
-const parseBulk=t=>t.split(/\r?\n/).map(l=>l.trim()).filter(Boolean).map(l=>l.split(l.includes('\t')?'\t':',').map(x=>x.trim())).filter(c=>c[0]&&c[0]!=='이름').map(c=>({name:c[0],school:c[1]||'',grade:c[2]||'',cls:c[3]||'',phone:c[4]||''}));
+const parseBulk=t=>t.split(/\r?\n/).map(l=>l.trim()).filter(Boolean).map(l=>l.split(l.includes('\t')?'\t':',').map(x=>x.trim())).filter(c=>c[0]&&c[0]!=='이름').map(c=>({name:c[0],school:c[1]||'',grade:c[2]||'',cls:c[3]||'',phone:c[4]||'',teacherNames:c[5]||''}));
 $('#bulkBtn').addEventListener('click',()=>{$('#bkT').value='';$('#bkInfo').textContent='';open('ovBulk')});
 $('#bkT').addEventListener('input',()=>{const l=parseBulk($('#bkT').value);$('#bkInfo').textContent=l.length?`${l.length}명 인식: ${l.slice(0,6).map(s=>s.name).join(', ')}${l.length>6?' 외':''}`:''});
 $('#bkGo').addEventListener('click',async()=>{

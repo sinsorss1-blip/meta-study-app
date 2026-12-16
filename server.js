@@ -22,6 +22,8 @@ async function loadSettings() {
   const r = await q('select key, value from settings');
   for (const row of r.rows) S[row.key] = row.value;
   if (!S.sessionSecret) await saveSetting('sessionSecret', crypto.randomBytes(32).toString('hex'));
+  if (!S.codePepper) await saveSetting('codePepper', crypto.randomBytes(32).toString('hex'));
+  await loadTeachers();
   // 설정 코드를 따로 안 줬으면 서버가 하나 만들어 로그에 남깁니다 (처음 설정 전까지만)
   if (!env.SETUP_TOKEN && !isConfigured()) {
     if (!S.setupToken) await saveSetting('setupToken', crypto.randomBytes(6).toString('hex'));
@@ -64,6 +66,21 @@ function checkPassword(pw) {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
+/* 강사: 원장이 정해 준 고유 번호로 로그인, 담당 학생만 봄 */
+const TEACHERS = new Map(); // id -> {id, name, active, codeKey}
+async function loadTeachers() {
+  const r = await q('select id, name, active, code_key from teachers order by created_at');
+  TEACHERS.clear();
+  for (const t of r.rows) TEACHERS.set(t.id, { id: t.id, name: t.name, active: t.active, codeKey: t.code_key });
+}
+const codeKey = code => crypto.createHmac('sha256', S.codePepper).update(String(code || '').trim()).digest('hex');
+function findTeacherByCode(code) {
+  const k = codeKey(code);
+  for (const t of TEACHERS.values()) if (t.codeKey === k) return t;
+  return null;
+}
+const teacherList = () => [...TEACHERS.values()].map(t => ({ id: t.id, name: t.name, active: t.active }));
+
 let SERVER_IP = '';
 async function detectServerIp() {
   try {
@@ -85,6 +102,9 @@ async function migrate() {
   await q('create index if not exists records_unsent on records(sent) where not sent');
   await q('create index if not exists records_date on records(date)');
   await q('create table if not exists settings(key text primary key, value jsonb not null, updated_at timestamptz not null default now())');
+  await q(`create table if not exists teachers(
+    id text primary key, name text not null, code_key text not null unique,
+    active boolean not null default true, created_at timestamptz not null default now())`);
 }
 
 const newId = () => crypto.randomBytes(10).toString('hex');
@@ -97,6 +117,7 @@ function cleanStudent(b) {
   for (const f of ['name', 'school', 'grade', 'cls', 'parent', 'phone', 'kakao']) d[f] = str(b[f], 100);
   d.memo = str(b.memo, 2000);
   d.status = ['재원', '휴원', '퇴원'].includes(b.status) ? b.status : '재원';
+  d.teacherIds = Array.isArray(b.teacherIds) ? [...new Set(b.teacherIds.map(String))].filter(id => TEACHERS.has(id)) : [];
   return d;
 }
 function cleanRecord(b) {
@@ -122,13 +143,22 @@ async function patchRecord(id, patch, sent) {
 const COOKIE = 'meta_s';
 const DAYS = 180;
 const hmac = v => crypto.createHmac('sha256', env.SESSION_SECRET || S.sessionSecret).update(v).digest('hex');
-const makeToken = () => { const exp = String(Date.now() + DAYS * 864e5); return exp + '.' + hmac(exp); };
+const makeToken = (role, tid) => { const body = [Date.now() + DAYS * 864e5, role, tid || '-'].join('.'); return body + '.' + hmac(body); };
 function validToken(t) {
-  if (!t) return false;
-  const [exp, sig] = t.split('.');
-  if (!exp || !sig || Number(exp) < Date.now()) return false;
-  const a = Buffer.from(sig), b = Buffer.from(hmac(exp));
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
+  if (!t) return null;
+  const parts = t.split('.');
+  if (parts.length !== 4) return null; // 예전 형식 쿠키는 다시 로그인
+  const [exp, role, tid, sig] = parts;
+  if (Number(exp) < Date.now()) return null;
+  const a = Buffer.from(sig), b = Buffer.from(hmac(`${exp}.${role}.${tid}`));
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  if (role === 'admin') return { role: 'admin', name: '원장' };
+  if (role === 'teacher') {
+    const te = TEACHERS.get(tid);
+    if (!te || !te.active) return null;
+    return { role: 'teacher', tid, name: te.name };
+  }
+  return null;
 }
 const readCookie = (req, name) => {
   const m = (req.headers.cookie || '').split(';').map(s => s.trim()).find(s => s.startsWith(name + '='));
@@ -225,17 +255,21 @@ app.post('/api/login', (req, res) => {
   const t = tries.get(ip) || { n: 0, until: 0 };
   if (t.until > now) return res.status(429).json({ error: '시도가 너무 많습니다. 15분 뒤에 다시 해 주세요.' });
   if (!isConfigured()) return res.status(409).json({ error: '아직 처음 설정이 끝나지 않았습니다.' });
-  if (!checkPassword(req.body && req.body.password)) {
+  const pw = req.body && req.body.password;
+  let role = null, tid = null;
+  if (checkPassword(pw)) role = 'admin';
+  else { const te = findTeacherByCode(pw); if (te && te.active) { role = 'teacher'; tid = te.id; } }
+  if (!role) {
     t.n += 1; if (t.n >= 10) { t.n = 0; t.until = now + 15 * 60e3; } tries.set(ip, t);
-    return res.status(401).json({ error: '접속 코드가 맞지 않습니다.' });
+    return res.status(401).json({ error: '접속 번호가 맞지 않습니다.' });
   }
   tries.delete(ip);
-  setSession(req, res);
-  res.json({ ok: true });
+  setSession(req, res, role, tid);
+  res.json({ ok: true, role });
 });
-function setSession(req, res) {
+function setSession(req, res, role = 'admin', tid = null) {
   const secure = req.secure ? '; Secure' : '';
-  res.set('Set-Cookie', `${COOKIE}=${encodeURIComponent(makeToken())}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${DAYS * 86400}${secure}`);
+  res.set('Set-Cookie', `${COOKIE}=${encodeURIComponent(makeToken(role, tid))}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${DAYS * 86400}${secure}`);
 }
 
 /* ---------- 처음 설정 ---------- */
@@ -265,7 +299,56 @@ async function saveSolapiFields(b) {
 }
 app.post('/api/logout', (req, res) => { res.set('Set-Cookie', `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`); res.json({ ok: true }); });
 
-app.use('/api', (req, res, next) => validToken(readCookie(req, COOKIE)) ? next() : res.status(401).json({ error: '로그인이 필요합니다.' }));
+app.use('/api', (req, res, next) => {
+  const u = validToken(readCookie(req, COOKIE));
+  if (!u) return res.status(401).json({ error: '로그인이 필요합니다.' });
+  req.user = u; next();
+});
+const isAdmin = req => req.user.role === 'admin';
+const adminOnly = (req, res, next) => isAdmin(req) ? next() : res.status(403).json({ error: '원장님만 할 수 있는 작업입니다.' });
+const canSee = (req, stu) => !!stu && (isAdmin(req) || (stu.teacherIds || []).includes(req.user.tid));
+async function recordFor(req, id) {
+  const rec = await getRecord(id);
+  if (!rec) return null;
+  if (isAdmin(req)) return rec;
+  return canSee(req, await getStudent(rec.studentId)) ? rec : null;
+}
+app.use(['/api/settings', '/api/students', '/api/teachers', '/api/export.csv'], (req, res, next) => adminOnly(req, res, next));
+
+app.get('/api/me', (req, res) => res.json(req.user));
+
+/* 강사 관리 (원장 전용) */
+function checkCode(code, exceptId) {
+  code = String(code || '').trim();
+  if (!/^\S{6,20}$/.test(code)) return '고유 번호는 띄어쓰기 없이 6~20자로 정해 주세요.';
+  if (checkPassword(code)) return '원장 접속 코드와 같은 번호는 쓸 수 없습니다.';
+  const other = findTeacherByCode(code);
+  if (other && other.id !== exceptId) return `이미 ${other.name} 선생님이 쓰는 번호입니다.`;
+  return null;
+}
+app.get('/api/teachers', (req, res) => res.json(teacherList()));
+app.post('/api/teachers', wrap(async (req, res) => {
+  const b = req.body || {};
+  const name = str(b.name, 40); if (!name) return res.status(400).json({ error: '강사 이름을 입력해 주세요.' });
+  const err = checkCode(b.code); if (err) return res.status(400).json({ error: err });
+  const id = newId();
+  await q('insert into teachers(id, name, code_key) values($1, $2, $3)', [id, name, codeKey(b.code)]);
+  await loadTeachers(); res.json(teacherList());
+}));
+app.put('/api/teachers/:id', wrap(async (req, res) => {
+  const te = TEACHERS.get(req.params.id); if (!te) return res.status(404).json({ error: '강사를 찾을 수 없습니다.' });
+  const b = req.body || {};
+  if (b.name !== undefined) { const name = str(b.name, 40); if (!name) return res.status(400).json({ error: '강사 이름을 입력해 주세요.' }); await q('update teachers set name=$2 where id=$1', [te.id, name]); }
+  if (b.code) { const err = checkCode(b.code, te.id); if (err) return res.status(400).json({ error: err }); await q('update teachers set code_key=$2 where id=$1', [te.id, codeKey(b.code)]); }
+  if (b.active !== undefined) await q('update teachers set active=$2 where id=$1', [te.id, !!b.active]);
+  await loadTeachers(); res.json(teacherList());
+}));
+app.delete('/api/teachers/:id', wrap(async (req, res) => {
+  const id = req.params.id;
+  await q('delete from teachers where id=$1', [id]);
+  await q(`update students set data = jsonb_set(data, '{teacherIds}', (data->'teacherIds') - $1::text) where data->'teacherIds' ? $1`, [id]);
+  await loadTeachers(); res.json(teacherList());
+}));
 
 app.get('/api/settings', (req, res) => {
   res.json({
@@ -289,13 +372,17 @@ app.put('/api/settings', wrap(async (req, res) => {
 }));
 
 app.get('/api/bootstrap', wrap(async (req, res) => {
-  const [s, last, p] = await Promise.all([
-    q('select * from students'),
-    q('select student_id, max(date) as d from records group by student_id'),
-    q('select * from records where not sent order by date desc, created_at desc limit 500')
+  const admin = isAdmin(req);
+  const s = admin ? await q('select * from students') : await q(`select * from students where data->'teacherIds' ? $1`, [req.user.tid]);
+  const ids = s.rows.map(r => r.id);
+  const [last, p] = await Promise.all([
+    q('select student_id, max(date) as d from records where student_id = any($1) group by student_id', [ids]),
+    q('select * from records where not sent and student_id = any($1) order by date desc, created_at desc limit 500', [ids])
   ]);
   const lastMap = Object.fromEntries(last.rows.map(r => [r.student_id, r.d]));
   res.json({
+    me: req.user,
+    teachers: admin ? teacherList() : [],
     students: s.rows.map(r => ({ ...stuRow(r), lastRecordAt: lastMap[r.id] || null })),
     pending: p.rows.map(recRow),
     config: { alimtalk: ALIM_ON, smsFallback: ALIM_ON && !!SOL.from, template: T.TEMPLATE }
@@ -315,6 +402,8 @@ app.post('/api/students/bulk', wrap(async (req, res) => {
   try {
     await client.query('begin');
     for (const raw of list) {
+      if (raw && raw.teacherNames) raw.teacherIds = String(raw.teacherNames).split(/[\/,·]+/).map(n => n.trim()).filter(Boolean)
+        .map(n => [...TEACHERS.values()].find(t => t.name === n || t.name.replace(/\s*선생님$/, '') === n.replace(/\s*선생님$/, ''))).filter(Boolean).map(t => t.id);
       const d = cleanStudent(raw); const k = d.name + '|' + d.school;
       if (!d.name || have.has(k)) { skipped++; continue; }
       have.add(k); await client.query('insert into students(id,data) values($1,$2)', [newId(), d]); added++;
@@ -334,29 +423,36 @@ app.delete('/api/students/:id', wrap(async (req, res) => { await q('delete from 
 /* records */
 app.get('/api/records', wrap(async (req, res) => {
   if (!req.query.studentId) return res.status(400).json({ error: 'studentId가 필요합니다.' });
+  if (!canSee(req, await getStudent(String(req.query.studentId)))) return res.status(404).json({ error: '학생을 찾을 수 없습니다.' });
   const r = await q('select * from records where student_id=$1 order by date desc, created_at desc limit 1000', [req.query.studentId]);
   res.json(r.rows.map(recRow));
 }));
 app.post('/api/records', wrap(async (req, res) => {
   const b = req.body || {};
   const stu = await getStudent(String(b.studentId || ''));
-  if (!stu) return res.status(400).json({ error: '학생을 찾을 수 없습니다.' });
+  if (!canSee(req, stu)) return res.status(400).json({ error: '학생을 찾을 수 없습니다.' });
   const d = cleanRecord(b); if (!d.date) return res.status(400).json({ error: '날짜가 올바르지 않습니다.' });
   d.studentName = stu.name; d.sendStatus = null;
+  if (req.user.role === 'teacher') { d.createdBy = req.user.tid; if (!d.teacher) d.teacher = req.user.name; }
   const id = newId();
   const r = await q('insert into records(id,student_id,date,sent,data) values($1,$2,$3,false,$4) returning *', [id, stu.id, d.date, d]);
   res.json(recRow(r.rows[0]));
 }));
 app.put('/api/records/:id', wrap(async (req, res) => {
+  if (!await recordFor(req, req.params.id)) return res.status(404).json({ error: '기록을 찾을 수 없습니다.' });
   const d = cleanRecord(req.body || {}); if (!d.date) return res.status(400).json({ error: '날짜가 올바르지 않습니다.' });
   const r = await q('update records set data = data || $2::jsonb, date=$3, updated_at=now() where id=$1 returning *', [req.params.id, JSON.stringify(d), d.date]);
   if (!r.rows[0]) return res.status(404).json({ error: '기록을 찾을 수 없습니다.' });
   res.json(recRow(r.rows[0]));
 }));
-app.delete('/api/records/:id', wrap(async (req, res) => { await q('delete from records where id=$1', [req.params.id]); res.json({ ok: true }); }));
+app.delete('/api/records/:id', wrap(async (req, res) => {
+  if (!await recordFor(req, req.params.id)) return res.status(404).json({ error: '기록을 찾을 수 없습니다.' });
+  await q('delete from records where id=$1', [req.params.id]); res.json({ ok: true });
+}));
 
 /* 직접 보낸 경우(복사·붙여넣기) 전송 표시 */
 app.post('/api/records/:id/mark', wrap(async (req, res) => {
+  if (!await recordFor(req, req.params.id)) return res.status(404).json({ error: '기록을 찾을 수 없습니다.' });
   const sent = !!(req.body && req.body.sent);
   const method = req.body && req.body.method === 'phone' ? 'phone' : 'manual';
   const out = await patchRecord(req.params.id, sent ? { sentAt: Date.now(), sendMethod: method, sendStatus: 'ok', sendError: null } : { sentAt: null, sendMethod: null, sendStatus: null }, sent);
@@ -367,12 +463,13 @@ app.post('/api/records/:id/mark', wrap(async (req, res) => {
 /* 알림톡 발송 */
 app.post('/api/records/:id/send', wrap(async (req, res) => {
   if (!ALIM_ON) return res.status(400).json({ error: '알림톡 설정이 아직 끝나지 않았습니다.' });
+  if (!await recordFor(req, req.params.id)) return res.status(404).json({ error: '기록을 찾을 수 없습니다.' });
   const r = await sendOne(req.params.id, !!(req.body && req.body.force));
   res.status(r.ok ? 200 : r.already ? 409 : 502).json(r);
 }));
 app.post('/api/records/:id/check', wrap(async (req, res) => {
   if (!ALIM_ON) return res.status(400).json({ error: '알림톡 설정이 아직 끝나지 않았습니다.' });
-  const rec = await getRecord(req.params.id);
+  const rec = await recordFor(req, req.params.id);
   if (!rec) return res.status(404).json({ error: '기록을 찾을 수 없습니다.' });
   try { res.json(await checkDelivery(rec)); }
   catch (e) { res.status(502).json({ error: '솔라피에서 결과를 가져오지 못했습니다. 잠시 후 다시 해 주세요.' }); }
@@ -381,7 +478,10 @@ app.post('/api/send-batch', wrap(async (req, res) => {
   if (!ALIM_ON) return res.status(400).json({ error: '알림톡 설정이 아직 끝나지 않았습니다.' });
   const ids = Array.isArray(req.body && req.body.ids) ? req.body.ids.slice(0, 300) : [];
   const results = [];
-  for (const id of ids) results.push(await sendOne(String(id), false));
+  for (const id of ids) {
+    if (!await recordFor(req, String(id))) { results.push({ id, ok: false, error: '기록을 찾을 수 없습니다.' }); continue; }
+    results.push(await sendOne(String(id), false));
+  }
   res.json({ results, ok: results.filter(r => r.ok).length, failed: results.filter(r => !r.ok).length });
 }));
 
