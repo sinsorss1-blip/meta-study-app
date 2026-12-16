@@ -34,7 +34,7 @@
     s = s || {};
     const hw = [r.hw && `지난 과제 ${r.hw}`, r.next && `다음 과제: ${r.next}`].filter(Boolean).join('\n');
     return {
-      '학부모': (s.parent || '').trim() || '학부모님',
+      '학부모': '학부모님',
       '이름': s.name || r.studentName || '',
       '날짜': fmtDate(r.date),
       '출결': r.att || '-',

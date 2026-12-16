@@ -198,8 +198,7 @@ pre.tpl{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:1
     <label>이름 *<input id="sName" required autocomplete="off"></label>
     <div class="row2"><label>학교<input id="sSchool" placeholder="예: 보문고"></label><label>학년<select id="sGrade"></select></label></div>
     <div class="row2"><label>반<input id="sCls" placeholder="예: 고1 통합과학 A"></label><label>상태<select id="sStatus"><option>재원</option><option>휴원</option><option>퇴원</option></select></label></div>
-    <div class="row2"><label>학부모 호칭<input id="sPar" placeholder="예: 어머님"></label><label>학부모 휴대폰<input id="sPhone" type="tel" inputmode="tel" placeholder="010-0000-0000"></label></div>
-    <label>카톡방 이름<input id="sKakao" placeholder="직접 보낼 때 찾을 이름"></label>
+    <label>학부모 휴대폰<input id="sPhone" type="tel" inputmode="tel" placeholder="010-0000-0000"></label>
     <label>메모<textarea id="sMemo" rows="2" placeholder="목표 대학, 약한 단원 등"></textarea></label>
     <p class="small">알림톡은 ‘학부모 휴대폰’ 번호로 갑니다.</p>
     <div class="foot"><button type="submit" class="btn pri big">저장</button></div>
@@ -228,8 +227,8 @@ pre.tpl{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:1
 <div class="ov" id="ovBulk" hidden><div class="sh">
   <div class="shh"><h3>엑셀 명단 붙여넣기</h3><button class="x" data-close aria-label="닫기">×</button></div>
   <div class="shb">
-    <p class="small">엑셀에서 아래 순서대로 열을 골라 복사한 뒤 붙여넣으세요. 한 줄에 학생 한 명이며, 쉼표로 구분해도 됩니다. 이름과 학교가 같은 학생은 건너뜁니다.<br><b>이름 · 학교 · 학년 · 반 · 학부모 휴대폰 · 카톡방 이름</b></p>
-    <textarea id="bkT" rows="9" placeholder="김민수	보문고	고1	A반	010-1234-5678	김민수 어머님"></textarea>
+    <p class="small">엑셀에서 아래 순서대로 열을 골라 복사한 뒤 붙여넣으세요. 한 줄에 학생 한 명이며, 쉼표로 구분해도 됩니다. 이름과 학교가 같은 학생은 건너뜁니다.<br><b>이름 · 학교 · 학년 · 반 · 학부모 휴대폰</b></p>
+    <textarea id="bkT" rows="9" placeholder="김민수	보문고	고1	A반	010-1234-5678"></textarea>
     <p class="small" id="bkInfo"></p>
     <button class="btn pri big" id="bkGo">명단 저장</button>
   </div>
@@ -444,7 +443,7 @@ function renderStuHead(){
   const s=students.find(x=>x.id===cur);if(!s)return;
   $('#stuName').textContent=s.name;
   $('#stuSub').textContent=[stuLine(s),isActive(s)?'':s.status].filter(Boolean).join(' · ');
-  $('#stuPar').textContent=[s.parent&&'학부모 '+s.parent,s.phone,s.kakao&&'카톡방 '+s.kakao].filter(Boolean).join(' · ')||'학부모 연락처 미등록';
+  $('#stuPar').textContent=s.phone?'학부모 '+s.phone:'학부모 연락처 미등록';
   $('#stuMemo').textContent=s.memo||'';$('#stuMemo').hidden=!s.memo;
 }
 function renderHist(){
@@ -503,7 +502,7 @@ function openMsg(r){
   const add=(t,bold)=>{const e=document.createElement(bold?'b':'span');e.textContent=t;to.appendChild(e)};
   add(s.name||r.studentName||'',true);add(' 학생 학부모님');
   if(cfg.alimtalk){add(' · 받는 번호 ');add(phoneOk(s.phone)?s.phone:'번호 미등록',true)}
-  else{if(s.kakao){add(' · 카톡방 ');add(s.kakao,true)}if(s.phone)add(' · '+s.phone)}
+  else if(s.phone)add(' · '+s.phone);
   $('#msgT').value=T.render(T.fit(T.vars(r,s)));
   $('#msgT').readOnly=cfg.alimtalk;
   msgActs();open('ovMsg');
@@ -573,7 +572,7 @@ $('#sendAll').addEventListener('click',()=>{
 });
 
 /* student form */
-const SF={sName:'name',sSchool:'school',sGrade:'grade',sCls:'cls',sStatus:'status',sPar:'parent',sPhone:'phone',sKakao:'kakao',sMemo:'memo'};
+const SF={sName:'name',sSchool:'school',sGrade:'grade',sCls:'cls',sStatus:'status',sPhone:'phone',sMemo:'memo'};
 function openSF(s){
   editStu=s||null;$('#sfTitle').textContent=s?'학생 정보 수정':'학생 추가';
   for(const[k,f]of Object.entries(SF))$('#'+k).value=s?(s[f]??(k==='sStatus'?'재원':'')):(k==='sStatus'?'재원':'');
@@ -594,7 +593,7 @@ function confirmDlg(t,b,ok,cb,danger){$('#dlgT').textContent=t;$('#dlgB').textCo
 $('#dlgOk').addEventListener('click',()=>{close('ovDlg');if(dlgCb)dlgCb();dlgCb=null});
 
 /* bulk import */
-const parseBulk=t=>t.split(/\r?\n/).map(l=>l.trim()).filter(Boolean).map(l=>l.split(l.includes('\t')?'\t':',').map(x=>x.trim())).filter(c=>c[0]&&c[0]!=='이름').map(c=>({name:c[0],school:c[1]||'',grade:c[2]||'',cls:c[3]||'',phone:c[4]||'',kakao:c[5]||''}));
+const parseBulk=t=>t.split(/\r?\n/).map(l=>l.trim()).filter(Boolean).map(l=>l.split(l.includes('\t')?'\t':',').map(x=>x.trim())).filter(c=>c[0]&&c[0]!=='이름').map(c=>({name:c[0],school:c[1]||'',grade:c[2]||'',cls:c[3]||'',phone:c[4]||''}));
 $('#bulkBtn').addEventListener('click',()=>{$('#bkT').value='';$('#bkInfo').textContent='';open('ovBulk')});
 $('#bkT').addEventListener('input',()=>{const l=parseBulk($('#bkT').value);$('#bkInfo').textContent=l.length?`${l.length}명 인식: ${l.slice(0,6).map(s=>s.name).join(', ')}${l.length>6?' 외':''}`:''});
 $('#bkGo').addEventListener('click',async()=>{
