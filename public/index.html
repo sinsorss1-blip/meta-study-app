@@ -333,7 +333,7 @@ pre.tpl{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:1
 <div class="ov" id="ovT" hidden><div class="sh">
   <div class="shh"><h3>강사 관리</h3><button class="x" data-close aria-label="닫기">×</button></div>
   <div class="shb">
-    <p class="small">강사·조교마다 고유 번호를 정해 주세요. 메시지의 ‘담당’ 칸에는 로그인한 사람의 이름과 구분(예: 김민수 조교)이 자동으로 들어갑니다. 강사는 그 번호로 로그인하고, 학생 정보에서 담당으로 지정된 학생만 봅니다. 번호는 숫자 4자리이며, 저장 후에는 다시 보이지 않으니 강사에게 바로 알려 주세요.</p>
+    <p class="small">강사·조교마다 고유 번호를 정해 주세요. 기록과 전송 내역에는 로그인한 사람의 이름과 구분(예: 김민수 조교)이 자동으로 남습니다. 강사는 그 번호로 로그인하고, 학생 정보에서 담당으로 지정된 학생만 봅니다. 번호는 숫자 4자리이며, 저장 후에는 다시 보이지 않으니 강사에게 바로 알려 주세요.</p>
     <form id="tAddF" class="row2" autocomplete="off" style="align-items:end">
       <label>이름<input id="tName" placeholder="예: 김민수" required></label>
       <label>구분<select id="tTitle"><option>강사</option><option>조교</option></select></label>
@@ -353,10 +353,10 @@ pre.tpl{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:1
     <label>솔라피 API Secret<input id="cSecret" type="password" autocomplete="new-password" spellcheck="false"></label>
     <label>발신번호 (문자 대체 발송용, 비우면 대체 발송 안 함)<input id="cSender" inputmode="numeric" placeholder="예: 0621234567"></label>
     <label>채널 pfId<input id="cPf" spellcheck="false"></label>
-    <label>원장 표기 이름 (메시지 ‘담당’ 칸)<input id="cAdminName" placeholder="예: 민지홍 원장"></label>
+    <label>원장 표기 이름 (기록·전송 내역에 표시)<input id="cAdminName" placeholder="예: 민지홍 원장"></label>
     <fieldset><legend>알림톡 템플릿 ID</legend>
       <label>① 학습 안내 (기존, 승인됨)<input id="cTpl" spellcheck="false"></label>
-      <label style="margin-top:8px">② 학습 안내 v2 — 담당·과제율·다음 과제 (승인 후 입력)<input id="cTpl2" spellcheck="false" placeholder="비워 두면 ①로 보냄"></label>
+      <label style="margin-top:8px">② 학습 안내 v2 — 과제율·다음 과제 (승인 후 입력)<input id="cTpl2" spellcheck="false" placeholder="비워 두면 ①로 보냄"></label>
       <label style="margin-top:8px">③ 시험대비 안내 (승인 후 입력)<input id="cTplE" spellcheck="false" placeholder="비워 두면 학습 안내로 보냄"></label>
     </fieldset>
     <label>새 접속 코드 (바꿀 때만)<input id="cPw" type="password" autocomplete="new-password" placeholder="6자 이상"></label>
@@ -408,7 +408,7 @@ pre.tpl{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:1
 
 <div class="toast" id="toast" role="status" hidden></div>
 
-<script src="/template.js?v=7"></script>
+<script src="/template.js?v=8"></script>
 <script>
 {
 const T=window.MetaTemplate;
