@@ -116,12 +116,14 @@ h2{font-size:20px;margin:0;font-weight:800}
     <div class="tools">
       <button class="btn pri" id="tBtn">강사 관리</button>
       <button class="btn" id="bulkBtn">엑셀 명단 붙여넣기</button>
+      <button class="btn" id="copyBtn" hidden>수업 명단에서 가져오기</button>
       <a class="btn" id="expBtn" href="/api/export.csv">기록 엑셀 백업</a>
       <button class="btn" id="setBtn">알림톡 설정</button>
       <label class="chk"><input type="checkbox" id="showAll">휴원·퇴원 포함</label>
       <select id="tFilter" aria-label="담당 강사별 보기" style="width:auto;min-height:44px"></select>
     </div>
     <div id="mList" class="list"></div>
+    <p class="note" id="rosterNote" style="margin:0 0 12px"></p>
     <p class="tip" id="mTip">강사는 ‘강사 관리’에서 정해 준 고유 번호로 로그인하고, 담당으로 지정된 학생만 봅니다. 원장 접속 코드로 들어오면 모든 학생이 보입니다. 휴대폰 브라우저 메뉴의 ‘홈 화면에 추가’로 앱처럼 쓸 수 있습니다.</p>
   </section>
 </main>
@@ -217,6 +219,7 @@ pre.tpl{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:1
   <div class="shh"><h3>학생 기록</h3><button class="btn" id="stuEdit">정보 수정</button><button class="x" data-close aria-label="닫기">×</button></div>
   <div class="shb">
     <div class="sp"><h4 id="stuName"></h4><p id="stuSub"></p><p id="stuPar"></p></div>
+    <p class="who" id="stuExam" hidden></p>
     <p class="memo" id="stuMemo" hidden></p>
     <p class="hint" id="stuHint" hidden>최근 안내가 카카오톡이 아닌 문자로 갔습니다. 학부모님이 카톡을 쓰지 않거나, 카톡에 등록된 번호가 저장된 번호와 다를 수 있습니다.</p>
     <button class="btn pri big" id="newRec">오늘 학습 기록하기</button>
@@ -234,6 +237,10 @@ pre.tpl{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:1
     <div class="row2"><label>학교<input id="sSchool" placeholder="예: 보문고"></label><label>학년<select id="sGrade"></select></label></div>
     <div class="row2"><label>반<input id="sCls" placeholder="예: 고1 통합과학 A"></label><label>상태<select id="sStatus"><option>재원</option><option>휴원</option><option>퇴원</option></select></label></div>
     <label>학부모 휴대폰<input id="sPhone" type="tel" inputmode="tel" placeholder="010-0000-0000"></label>
+    <fieldset id="sExamF"><legend>대상 시험 (기록할 때 자동으로 채워집니다)</legend>
+      <div class="row2"><label>시험 과목<input id="sExamSubject" placeholder="예: 통합과학1"></label><label>시험명<input id="sExamName" placeholder="예: 2학기 기말고사"></label></div>
+      <div class="row2" style="margin-top:8px"><label>시험일<input id="sExamDate" type="date"></label><label>시험범위<input id="sExamRange" placeholder="예: 완자 1~3단원"></label></div>
+    </fieldset>
     <fieldset id="sTeachersF"><legend>담당 강사 (여러 명 가능)</legend><div class="seg" id="sTeachers"></div><p class="small" id="sTeachersNone" hidden>등록된 강사가 없습니다. ‘강사 관리’에서 먼저 등록해 주세요.</p></fieldset>
     <label>메모<textarea id="sMemo" rows="2" placeholder="목표 대학, 약한 단원 등"></textarea></label>
     <p class="small">알림톡은 ‘학부모 휴대폰’ 번호로 갑니다.</p>
@@ -246,21 +253,23 @@ pre.tpl{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:1
   <div class="shh"><h3 id="recTitle">학습 기록</h3><button class="x" data-close aria-label="닫기">×</button></div>
   <form class="shb" id="recF">
     <div class="who" id="recWho"></div>
-    <div class="row2"><label>날짜<input type="date" id="rDate" required></label><label>작성 강사<input id="rTeacher" placeholder="예: 민원장"></label></div>
+    <div class="row2" style="align-items:end"><label>날짜<input type="date" id="rDate" required></label><div class="small" style="padding-bottom:6px">담당 <b id="rTeacher" style="color:var(--ink)"></b><br>로그인한 사람으로 자동 표기</div></div>
     <fieldset><legend>출결</legend><div class="seg" data-f="att"></div></fieldset>
-    <fieldset><legend>과목</legend><div class="seg" data-f="subj"></div></fieldset>
-    <fieldset id="examF"><legend>시험범위 진도</legend>
-      <input id="rRange" placeholder="시험범위 (예: 완자 1~3단원, 학교 프린트 1~20)">
-      <div class="prow" style="margin-top:8px;align-items:center"><span>범위 완료율</span><b id="rPctV">–</b></div>
+    <fieldset id="subjF"><legend>과목</legend><div class="seg" data-f="subj"></div></fieldset>
+    <fieldset id="examF"><legend>대상 시험</legend>
+      <div class="row2"><label>시험 과목<input id="rExamSubject" placeholder="예: 통합과학1"></label><label>시험명<input id="rExamName" placeholder="예: 2학기 기말고사"></label></div>
+      <div class="row2" style="margin-top:8px"><label>시험일<input id="rExamDate" type="date"></label><label>시험범위<input id="rRange" placeholder="예: 완자 1~3단원"></label></div>
+      <div class="prow" style="margin-top:10px;align-items:center"><span>범위 진도 (완료율)</span><b id="rPctV">–</b></div>
       <input id="rPct" type="range" min="0" max="100" step="5" value="0" aria-label="범위 완료율" style="min-height:44px;padding:0;border:0;background:none">
       <div class="seg" id="pctQuick"><button type="button" data-p="25">25%</button><button type="button" data-p="50">50%</button><button type="button" data-p="75">75%</button><button type="button" data-p="100">100%</button><button type="button" data-p="">비우기</button></div>
     </fieldset>
-    <label>진도 · 단원<input id="rUnit" placeholder="예: Ⅰ-2 물질의 규칙성과 결합"></label>
-    <label>학습 내용<textarea id="rBody" rows="4" placeholder="오늘 다룬 개념, 풀이한 문항, 오답 정리 등"></textarea></label>
-    <fieldset><legend>확인 테스트</legend><div class="row3"><input id="rTest" placeholder="테스트 이름 (선택)"><input id="rScore" type="number" inputmode="decimal" step="any" placeholder="점수"><input id="rMax" type="number" inputmode="decimal" step="any" placeholder="만점"></div></fieldset>
-    <fieldset><legend>지난 과제</legend><div class="seg" data-f="hw"></div></fieldset>
+    <label id="unitL">진도 · 단원<input id="rUnit" placeholder="예: Ⅰ-2 물질의 규칙성과 결합"></label>
+    <label><span id="bodyL">학습 내용</span><textarea id="rBody" rows="4" placeholder="오늘 다룬 개념, 풀이한 문항, 오답 정리 등"></textarea></label>
+    <fieldset><legend id="testL">확인 테스트</legend><div class="row3"><input id="rTest" placeholder="테스트 이름 (선택)"><input id="rScore" type="number" inputmode="decimal" step="any" placeholder="점수"><input id="rMax" type="number" inputmode="decimal" step="any" placeholder="만점"></div></fieldset>
+    <label id="reviewL">보완할 부분<textarea id="rReview" rows="2" placeholder="예: 전기장 방향 판단, 그래프 해석 실수"></textarea></label>
+    <fieldset><legend>지난 과제 수행률</legend><div class="seg" data-f="hwRate"></div><p class="small" id="hwOld" hidden></p></fieldset>
     <label>다음 과제<textarea id="rNext" rows="2" placeholder="예: 완자 p.42~47, 오답노트"></textarea></label>
-    <fieldset><legend>수업 태도</legend><div class="seg" data-f="mood"></div></fieldset>
+    <fieldset id="moodF"><legend>수업 태도</legend><div class="seg" data-f="mood"></div></fieldset>
     <label>선생님 코멘트<textarea id="rCmt" rows="3" placeholder="학부모님께 전할 말"></textarea></label>
     <div class="foot"><button type="submit" class="btn pri big" id="recSave">저장하고 카톡 문구 보기</button></div>
   </form>
@@ -269,20 +278,32 @@ pre.tpl{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:1
 <div class="ov" id="ovBulk" hidden><div class="sh">
   <div class="shh"><h3>엑셀 명단 붙여넣기</h3><button class="x" data-close aria-label="닫기">×</button></div>
   <div class="shb">
-    <p class="small">엑셀에서 아래 순서대로 열을 골라 복사한 뒤 붙여넣으세요. 한 줄에 학생 한 명이며, 쉼표로 구분해도 됩니다. 이름과 학교가 같은 학생은 건너뜁니다.<br><b>이름 · 학교 · 학년 · 반 · 학부모 휴대폰 · 담당 강사</b><br>담당 강사는 ‘강사 관리’에 등록한 이름으로 적고, 여러 명이면 / 로 나눕니다(예: 김선생/이선생). 비워 두면 나중에 학생별로 지정하면 됩니다.</p>
+    <p class="who" id="bkWhere"></p>
+    <p class="small">엑셀에서 아래 순서대로 열을 골라 복사한 뒤 붙여넣으세요. 한 줄에 학생 한 명이며, 쉼표로 구분해도 됩니다. 같은 명단에 이름과 학교가 같은 학생이 있으면 건너뜁니다.<br><b>이름 · 학교 · 학년 · 반 · 학부모 휴대폰 · 담당 강사</b><br>담당 강사는 ‘강사 관리’에 등록한 이름으로 적고, 여러 명이면 / 로 나눕니다(예: 김선생/이선생). 비워 두면 나중에 학생별로 지정하면 됩니다.</p>
     <textarea id="bkT" rows="9" placeholder="김민수	보문고	고1	A반	010-1234-5678	김선생"></textarea>
     <p class="small" id="bkInfo"></p>
     <button class="btn pri big" id="bkGo">명단 저장</button>
   </div>
 </div></div>
 
+<div class="ov" id="ovCopy" hidden><div class="sh">
+  <div class="shh"><h3>수업 명단에서 가져오기</h3><button class="x" data-close aria-label="닫기">×</button></div>
+  <div class="shb">
+    <p class="small">학습관리(평소 수업) 명단의 학생을 시험대비 명단으로 복사합니다. 이름·학교·학부모 번호만 가져오고, 담당은 시험대비 쪽에서 따로 정합니다(조교 지정 등). 이미 시험대비 명단에 있는 학생은 목록에 없습니다.</p>
+    <label class="chk"><input type="checkbox" id="cpAll">모두 선택</label>
+    <div class="list" id="cpList"></div>
+    <div class="foot"><button class="btn pri big" id="cpGo">가져오기</button></div>
+  </div>
+</div></div>
+
 <div class="ov" id="ovT" hidden><div class="sh">
   <div class="shh"><h3>강사 관리</h3><button class="x" data-close aria-label="닫기">×</button></div>
   <div class="shb">
-    <p class="small">강사마다 고유 번호를 정해 주세요. 강사는 그 번호로 로그인하고, 학생 정보에서 담당으로 지정된 학생만 봅니다. 번호는 숫자 4자리이며, 저장 후에는 다시 보이지 않으니 강사에게 바로 알려 주세요.</p>
+    <p class="small">강사·조교마다 고유 번호를 정해 주세요. 메시지의 ‘담당’ 칸에는 로그인한 사람의 이름과 구분(예: 김민수 조교)이 자동으로 들어갑니다. 강사는 그 번호로 로그인하고, 학생 정보에서 담당으로 지정된 학생만 봅니다. 번호는 숫자 4자리이며, 저장 후에는 다시 보이지 않으니 강사에게 바로 알려 주세요.</p>
     <form id="tAddF" class="row2" autocomplete="off" style="align-items:end">
-      <label>강사 이름<input id="tName" placeholder="예: 김선생" required></label>
-      <label>고유 번호 (숫자 4자리)<input id="tCode" inputmode="numeric" maxlength="4" pattern="\d{4}" placeholder="예: 4829" required></label>
+      <label>이름<input id="tName" placeholder="예: 김민수" required></label>
+      <label>구분<select id="tTitle"><option>강사</option><option>조교</option></select></label>
+      <label style="grid-column:1/-1">고유 번호 (숫자 4자리)<input id="tCode" inputmode="numeric" maxlength="4" pattern="\d{4}" placeholder="예: 4829" required></label>
       <button class="btn pri" type="submit" style="grid-column:1/-1">강사 등록</button>
     </form>
     <div class="list" id="tList"></div>
@@ -297,11 +318,16 @@ pre.tpl{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:1
     <label>솔라피 API Key<input id="cKey" autocomplete="off" spellcheck="false"></label>
     <label>솔라피 API Secret<input id="cSecret" type="password" autocomplete="new-password" spellcheck="false"></label>
     <label>발신번호 (문자 대체 발송용, 비우면 대체 발송 안 함)<input id="cSender" inputmode="numeric" placeholder="예: 0621234567"></label>
-    <div class="row2"><label>채널 pfId<input id="cPf" spellcheck="false"></label><label>템플릿 ID<input id="cTpl" spellcheck="false"></label></div>
+    <label>채널 pfId<input id="cPf" spellcheck="false"></label>
+    <label>원장 표기 이름 (메시지 ‘담당’ 칸)<input id="cAdminName" placeholder="예: 민지홍 원장"></label>
+    <fieldset><legend>알림톡 템플릿 ID</legend>
+      <label>① 학습 안내 (기존, 승인됨)<input id="cTpl" spellcheck="false"></label>
+      <label style="margin-top:8px">② 학습 안내 v2 — 담당·과제율·다음 과제 (승인 후 입력)<input id="cTpl2" spellcheck="false" placeholder="비워 두면 ①로 보냄"></label>
+      <label style="margin-top:8px">③ 시험대비 안내 (승인 후 입력)<input id="cTplE" spellcheck="false" placeholder="비워 두면 학습 안내로 보냄"></label>
+    </fieldset>
     <label>새 접속 코드 (바꿀 때만)<input id="cPw" type="password" autocomplete="new-password" placeholder="6자 이상"></label>
     <div class="foot"><button type="submit" class="btn pri big">저장</button></div>
-    <p class="small">승인된 알림톡 문구 (앱이 이 문구 그대로 보냅니다)</p>
-    <pre class="tpl" id="setTpl"></pre>
+    <div id="setTpls"></div>
   </form>
 </div></div>
 
@@ -362,13 +388,16 @@ const fmtTs=t=>{if(!t)return'';const d=new Date(t);return `${d.getMonth()+1}/${d
 const ls={get(k,d){try{return localStorage.getItem(k)??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 const CHO='ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
 const cho=s=>[...s].map(c=>{const k=c.charCodeAt(0)-0xAC00;return k>=0&&k<11172?CHO[Math.floor(k/588)]:c}).join('');
-const SEGS={att:['출석','지각','결석','보강'],subj:['통합과학','물리학','화학','생명과학','지구과학','기타'],hw:['완료','일부 완료','미완료','과제 없음'],mood:['매우 좋음','좋음','보통','노력 필요']};
+const SEGS={att:['출석','지각','결석','보강'],subj:['통합과학','물리학','화학','생명과학','지구과학','기타'],hwRate:['100%','80%','60%','40%','20%','0%','과제 없음'],mood:['매우 좋음','좋음','보통','노력 필요']};
 const GRADES=['','초5','초6','중1','중2','중3','고1','고2','고3','졸업','기타'];
 const phoneOk=p=>/^01\d{8,9}$/.test(String(p||'').replace(/\D/g,''));
 
 let mode=ls.get('meta.mode','study')==='exam'?'exam':'study';
 const inMode=r=>(r.mode||'study')===mode;
-let me={role:'admin',name:''},teachers=[],tFilter='',loaded=false,students=[],pending=[],recs=[],cfg={alimtalk:false,template:T.TEMPLATE},cur=null,editRec=null,editStu=null,msgRec=null,dlgCb=null,tt,busy=false;
+const inRoster=s=>(s.roster||'study')===mode;
+const tplKey=r=>(cfg.tpl&&cfg.tpl[(r&&r.mode)||'study'])||'study_v1';
+const tLabel=t=>`${t.name} ${t.title||'강사'}`;
+let me={role:'admin',name:''},teachers=[],tFilter='',loaded=false,students=[],allStudents=[],pending=[],recs=[],cfg={alimtalk:false,tpl:{study:'study_v1',exam:'study_v1'}},cur=null,editRec=null,editStu=null,msgRec=null,dlgCb=null,tt,busy=false;
 
 const toast=m=>{const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>{t.hidden=true},3200)};
 const note=m=>{const n=$('#note');n.textContent=m||'';n.hidden=!m};
@@ -420,7 +449,7 @@ $('#sGrade').innerHTML=GRADES.map(g=>`<option value="${g}">${g||'선택'}</optio
 async function refresh(){
   try{
     const j=await api('/api/bootstrap');
-    me=j.me||me;teachers=j.teachers||[];students=j.students;pending=j.pending;cfg=j.config;loaded=true;note('');
+    me=j.me||me;teachers=j.teachers||[];allStudents=j.students;students=allStudents.filter(inRoster);pending=j.pending;cfg=j.config;loaded=true;note('');
     renderMe();renderCfg();renderStudents();renderPending();if(cur)renderStuHead();if(!$('#ovT').hidden)renderTeachers();
   }catch(e){if(!e.auth){loaded=true;note('서버에 연결할 수 없습니다. '+(e.message||''));renderStudents()}}
 }
@@ -435,14 +464,17 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 
 const isAdm=()=>me.role==='admin';
 function renderMe(){
-  $('#meLine').innerHTML=isAdm()?'<b>원장</b> (전체 관리)':`<b>${esc(me.name)}</b> 선생님 · 담당 학생만 보입니다`;
+  $('#meLine').innerHTML=isAdm()?`<b>${esc(me.name)}</b> (전체 관리)`:`<b>${esc(me.name)}</b> · 담당 학생만 보입니다`;
   for(const id of ['#tBtn','#setBtn','#expBtn','#tFilter','#lTeacher'])$(id).hidden=!isAdm();
-  $('#manageTitle').textContent=isAdm()?'학생 관리':'내 학생 관리';
+  const rn=mode==='exam'?'시험대비':'학습관리';
+  $('#manageTitle').textContent=(isAdm()?'학생 관리':'내 학생 관리')+' · '+rn+' 명단';
+  $('#copyBtn').hidden=mode!=='exam';
+  $('#rosterNote').textContent=mode==='exam'?'지금은 시험대비 명단입니다. 평소 수업 명단과 따로 관리되며, 담당(조교 등)도 따로 지정합니다.':'지금은 학습관리(평소 수업) 명단입니다. 시험대비 명단은 맨 위 전환 버튼으로 바꿔서 따로 관리합니다.';
   if(!isAdm())$('#mTip').textContent='여기서 추가한 학생은 자동으로 선생님 담당이 됩니다. 그만둔 학생은 상태를 ‘퇴원’으로 바꿔 주세요. 학생 삭제와 담당 변경은 원장님이 합니다.';
   const tf=$('#tFilter');const v=tFilter;
   tf.hidden=!isAdm()||!teachers.length;
-  const lt=$('#lTeacher');const lv=lt.value;lt.innerHTML='<option value="">강사: 전체</option>'+teachers.map(t=>`<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('');lt.value=[...lt.options].some(o=>o.value===lv)?lv:'';
-  tf.innerHTML='<option value="">담당 강사: 전체</option><option value="-">담당 없음</option>'+teachers.map(t=>`<option value="${esc(t.id)}">${esc(t.name)}${t.active?'':' (중지)'}</option>`).join('');
+  const lt=$('#lTeacher');const lv=lt.value;lt.innerHTML='<option value="">담당: 전체</option>'+teachers.map(t=>`<option value="${esc(t.id)}">${esc(tLabel(t))}</option>`).join('');lt.value=[...lt.options].some(o=>o.value===lv)?lv:'';
+  tf.innerHTML='<option value="">담당: 전체</option><option value="-">담당 없음</option>'+teachers.map(t=>`<option value="${esc(t.id)}">${esc(tLabel(t))}${t.active?'':' (중지)'}</option>`).join('');
   tf.value=[...tf.options].some(o=>o.value===v)?v:'';
 }
 function applyMode(){
@@ -454,7 +486,7 @@ function applyMode(){
   $('#histT').textContent=mode==='exam'?'시험대비 기록':'학습 기록';
   document.querySelector('meta[name=theme-color]').content=mode==='exam'?'#c2410c':'#1d4fe0';
 }
-document.querySelector('.modes').addEventListener('click',e=>{const b=e.target.closest('[data-mode]');if(!b||b.dataset.mode===mode)return;mode=b.dataset.mode;ls.set('meta.mode',mode);applyMode();renderPending();renderHist();if(location.hash==='#log')renderLog();toast(mode==='exam'?'시험대비로 바꿨습니다.':'학습관리로 바꿨습니다.')});
+document.querySelector('.modes').addEventListener('click',e=>{const b=e.target.closest('[data-mode]');if(!b||b.dataset.mode===mode)return;mode=b.dataset.mode;ls.set('meta.mode',mode);applyMode();students=allStudents.filter(inRoster);if(cur&&!students.some(x=>x.id===cur))close('ovStu');renderMe();renderStudents();renderPending();renderHist();if(location.hash==='#log')renderLog();toast(mode==='exam'?'시험대비로 바꿨습니다.':'학습관리로 바꿨습니다.')});
 applyMode();
 function renderCfg(){
   const t=$('#alimTag');t.hidden=false;t.textContent=cfg.alimtalk?'알림톡 켜짐':'알림톡 준비 중';t.className='alim'+(cfg.alimtalk?' on':'');
@@ -466,9 +498,9 @@ const stuLine=s=>[s.school,s.grade,s.cls].filter(Boolean).join(' · ');
 const isActive=s=>(s.status||'재원')==='재원';
 const byName=(a,b)=>(a.name||'').localeCompare(b.name||'','ko');
 const match=(s,q)=>{if(!q)return true;q=q.replace(/\s/g,'');const n=(s.name||'').replace(/\s/g,'');if(/^[ㄱ-ㅎ]+$/.test(q))return cho(n).includes(q);return n.includes(q)||(s.school||'').includes(q)||(s.cls||'').includes(q)};
-const tNames=s=>(s.teacherIds||[]).map(id=>(teachers.find(t=>t.id===id)||{}).name).filter(Boolean);
-const item=(s,act)=>`<button class="item" data-act="${act}" data-id="${esc(s.id)}"><span class="av">${esc((s.name||'?')[0])}</span><span class="it"><b>${esc(s.name)}</b><small>${esc(stuLine(s)||'학교 정보 없음')}</small>${isAdm()&&teachers.length?`<small>${tNames(s).length?'담당 '+esc(tNames(s).join(', ')):'<em style="font-style:normal;color:var(--hot)">담당 강사 없음</em>'}</small>`:''}</span><span class="meta">${isActive(s)?'':`<em>${esc(s.status)}</em>`}${s.lastRecordAt?`<span>${esc(fmtShort(s.lastRecordAt))} 기록</span>`:''}</span></button>`;
-const emptyStu=go=>!loaded?'<p class="empty">학생 목록을 불러오는 중…</p>':!isAdm()?'<div class="empty"><p>담당으로 지정된 학생이 없습니다.</p><p>원장님께 담당 학생 지정을 요청해 주세요.</p></div>':`<div class="empty"><p>아직 등록된 학생이 없습니다.</p>${go?'<button class="btn pri" data-act="go-manage">학생 등록하러 가기</button>':'<p>‘학생 추가’나 ‘엑셀 명단 붙여넣기’로 시작하세요.</p>'}</div>`;
+const tNames=s=>(s.teacherIds||[]).map(id=>teachers.find(t=>t.id===id)).filter(Boolean).map(tLabel);
+const item=(s,act)=>`<button class="item" data-act="${act}" data-id="${esc(s.id)}"><span class="av">${esc((s.name||'?')[0])}</span><span class="it"><b>${esc(s.name)}</b><small>${esc(stuLine(s)||'학교 정보 없음')}</small>${isAdm()&&teachers.length?`<small>${tNames(s).length?'담당 '+esc(tNames(s).join(', ')):'<em style="font-style:normal;color:var(--hot)">담당 없음</em>'}</small>`:''}</span><span class="meta">${isActive(s)?'':`<em>${esc(s.status)}</em>`}${s.lastRecordAt?`<span>${esc(fmtShort(s.lastRecordAt))} 기록</span>`:''}</span></button>`;
+const emptyStu=go=>!loaded?'<p class="empty">학생 목록을 불러오는 중…</p>':!isAdm()?'<div class="empty"><p>이 명단에 담당으로 지정된 학생이 없습니다.</p><p>원장님께 담당 학생 지정을 요청해 주세요.</p></div>':`<div class="empty"><p>${mode==='exam'?'시험대비':'학습관리'} 명단에 아직 학생이 없습니다.</p>${go?'<button class="btn pri" data-act="go-manage">학생 등록하러 가기</button>':`<p>‘학생 추가’나 ‘엑셀 명단 붙여넣기’${mode==='exam'?', ‘수업 명단에서 가져오기’':''}로 시작하세요.</p>`}</div>`;
 function renderStudents(){
   const q=$('#q').value.trim();
   const act=students.filter(isActive);
@@ -504,12 +536,13 @@ function badge(r){
 function recCard(r,withName){
   const st=students.find(s=>s.id===r.studentId);
   const nm=st?st.name:(r.studentName||'');
-  const chips=[r.mode==='exam'&&r.examRange&&'범위 '+r.examRange,r.mode==='exam'&&r.progress!=null&&r.progress!==''&&'완료율 '+r.progress+'%',r.att,hasScore(r)&&'테스트 '+T.scoreText(r),r.hw&&'과제 '+r.hw,r.mood&&'태도 '+r.mood,r.teacher&&'작성 '+r.teacher,r.sent&&r.sentBy&&'보냄 '+r.sentBy].filter(Boolean);
+  const hwt=T.hwText(r);
+  const chips=[r.mode==='exam'&&r.examRange&&'범위 '+r.examRange,r.mode==='exam'&&r.progress!=null&&r.progress!==''&&'범위 진도 '+r.progress+'%',r.att,hasScore(r)&&'테스트 '+T.scoreText(r),hwt&&'과제 '+hwt,r.mood&&'태도 '+r.mood,r.teacher&&'담당 '+r.teacher,r.sent&&r.sentBy&&'보냄 '+r.sentBy].filter(Boolean);
   return `<article class="rec">
-  <div class="rh">${withName?`<button class="lnk" data-act="stu" data-id="${esc(r.studentId)}">${esc(nm)}</button>`:''}<b>${esc(fmtD(r.date))}</b>${r.subj?`<span class="tag">${esc(r.subj)}</span>`:''}${badge(r)}</div>
+  <div class="rh">${withName?`<button class="lnk" data-act="stu" data-id="${esc(r.studentId)}">${esc(nm)}</button>`:''}<b>${esc(fmtD(r.date))}</b>${(r.mode==='exam'?r.examSubject:r.subj)?`<span class="tag">${esc(r.mode==='exam'?r.examSubject:r.subj)}</span>`:''}${badge(r)}</div>
   ${!r.sent&&r.sendStatus==='failed'&&r.sendError?`<p class="err">${esc(r.sendError)}</p>`:''}
   ${r.sent&&dState(r)==='sms'?`<p class="hint">카카오톡으로 못 받아 문자로 갔습니다${r.delivery.reason?` (${esc(r.delivery.reason)})`:''}.</p>`:''}
-  ${r.unit?`<p class="unit">${esc(r.unit)}</p>`:''}${r.body?`<p class="body">${esc(r.body)}</p>`:''}
+  ${r.unit?`<p class="unit">${esc(r.unit)}</p>`:''}${r.body?`<p class="body">${esc(r.body)}</p>`:''}${r.review?`<p class="body"><b>보완:</b> ${esc(r.review)}</p>`:''}
   ${chips.length?`<div class="rf">${chips.map(x=>`<span>${esc(x)}</span>`).join('')}</div>`:''}
   <div class="ra"><button class="btn kk" data-act="msg" data-id="${esc(r.id)}">${cfg.alimtalk&&!r.sent?(r.sendStatus==='failed'?'다시 보내기 / 문자':'카톡 보내기'):'카톡 문구'}</button><button class="btn" data-act="redit" data-id="${esc(r.id)}">수정</button><button class="btn ghost" data-act="rdel" data-id="${esc(r.id)}">삭제</button></div>
 </article>`;
@@ -529,9 +562,11 @@ function renderStuHead(){
   $('#stuSub').textContent=[stuLine(s),isActive(s)?'':s.status].filter(Boolean).join(' · ');
   $('#stuPar').textContent=s.phone?'학부모 '+s.phone:'학부모 연락처 미등록';
   $('#stuMemo').textContent=s.memo||'';$('#stuMemo').hidden=!s.memo;
+  const ex=(s.roster==='exam')&&T.examText({examName:s.examName,examSubject:s.examSubject,examDate:s.examDate,date:today()},{});
+  $('#stuExam').textContent=ex?'대상 시험: '+ex+(s.examRange?' · 범위 '+s.examRange:''):'';$('#stuExam').hidden=!ex;
 }
 function renderHist(){
-  const l=recs.filter(inMode).sort(cmpRec);
+  const l=recs.slice().sort(cmpRec);
   const lp=mode==='exam'&&l.find(r=>r.progress!==null&&r.progress!==undefined&&r.progress!=='');
   $('#prog').hidden=!lp;
   if(lp){$('#progRange').textContent=lp.examRange||'시험범위';$('#progPct').textContent=lp.progress+'%';$('#progBar').style.width=lp.progress+'%';$('#progDate').textContent=fmtD(lp.date)+' 기준';}
@@ -560,12 +595,21 @@ function openRec(r){
   $('#recTitle').textContent=(r?'기록 수정':'')+(r?'':(em?'시험대비 기록':'학습 기록'));
   $('#examF').hidden=!em;
   const prev=!r&&em?recs.filter(x=>x.mode==='exam').sort(cmpRec)[0]:null;
-  $('#rRange').value=r?(r.examRange||''):(prev?prev.examRange||'':'');
+  const pick=k=>(s&&s[k])||(prev&&prev[k])||'';
+  const src=r||{examSubject:pick('examSubject'),examName:pick('examName'),examDate:pick('examDate'),examRange:pick('examRange')};
+  $('#rExamSubject').value=src.examSubject||'';$('#rExamName').value=src.examName||'';$('#rExamDate').value=src.examDate||'';$('#rRange').value=src.examRange||'';
   setPct(r?r.progress:(prev?prev.progress:null));
+  for(const id of ['#subjF','#unitL','#moodF'])$(id).hidden=em;
+  $('#reviewL').hidden=!em;
+  $('#bodyL').textContent=em?'오늘 학습':'학습 내용';$('#testL').textContent=em?'기출 · 테스트':'확인 테스트';
+  $('#rBody').placeholder=em?'예: 기출 3개년 풀이, 서술형 대비, 오답 정리':'오늘 다룬 개념, 풀이한 문항, 오답 정리 등';
   $('#recWho').textContent=s?[s.name,stuLine(s)].filter(Boolean).join(' · '):(r?r.studentName:'');
   $('#rDate').value=r?r.date:today();
-  $('#rTeacher').value=r?(r.teacher||''):(isAdm()?ls.get('meta.teacher',''):me.name);
-  segSet('att',r?r.att:'출석');segSet('subj',r?r.subj:ls.get('meta.subj',''));segSet('hw',r?r.hw:'');segSet('mood',r?r.mood:'');
+  $('#rTeacher').textContent=r?(r.teacher||'-'):me.name;
+  segSet('att',r?r.att:'출석');segSet('subj',r?r.subj:ls.get('meta.subj',''));segSet('mood',r?r.mood:'');
+  segSet('hwRate',r?(r.hwRate==='none'?'과제 없음':(r.hwRate!=null&&r.hwRate!==''?r.hwRate+'%':'')):'');
+  $('#hwOld').hidden=!(r&&r.hw&&(r.hwRate==null||r.hwRate===''));$('#hwOld').textContent=r&&r.hw?'예전 기록: '+r.hw:'';
+  $('#rReview').value=r?(r.review||''):'';
   $('#rUnit').value=r?(r.unit||''):'';$('#rBody').value=r?(r.body||''):'';$('#rTest').value=r?(r.testName||''):'';
   $('#rScore').value=r&&hasScore(r)?r.score:'';$('#rMax').value=r?(r.max??''):ls.get('meta.max','');
   $('#rNext').value=r?(r.next||''):'';$('#rCmt').value=r?(r.cmt||''):'';
@@ -579,13 +623,14 @@ $('#pctQuick').addEventListener('click',e=>{const b=e.target.closest('button');i
 $('#recF').addEventListener('submit',async e=>{
   e.preventDefault();
   const v=id=>$(id).value.trim();
-  const d={studentId:editRec?editRec.studentId:cur,date:$('#rDate').value||today(),teacher:v('#rTeacher'),att:segGet('att'),subj:segGet('subj'),unit:v('#rUnit'),body:v('#rBody'),testName:v('#rTest'),score:$('#rScore').value,max:$('#rMax').value,hw:segGet('hw'),next:v('#rNext'),mood:segGet('mood'),cmt:v('#rCmt')};
-  d.mode=editRec?(editRec.mode||'study'):mode;
-  if(d.mode==='exam'){d.examRange=v('#rRange');d.progress=$('#rPct').dataset.set?$('#rPct').value:''}
+  const hr=segGet('hwRate');
+  const d={studentId:editRec?editRec.studentId:cur,date:$('#rDate').value||today(),att:segGet('att'),subj:segGet('subj'),unit:v('#rUnit'),body:v('#rBody'),testName:v('#rTest'),score:$('#rScore').value,max:$('#rMax').value,hwRate:hr==='과제 없음'?'none':hr?parseInt(hr):'',hw:editRec&&!hr?(editRec.hw||''):'',next:v('#rNext'),mood:segGet('mood'),cmt:v('#rCmt'),review:v('#rReview')};
+  d.mode=editRec?(editRec.mode||'study'):((students.find(x=>x.id===cur)||{}).roster==='exam'?'exam':'study');
+  if(d.mode==='exam'){Object.assign(d,{examSubject:v('#rExamSubject'),examName:v('#rExamName'),examDate:$('#rExamDate').value,examRange:v('#rRange'),progress:$('#rPct').dataset.set?$('#rPct').value:''});d.subj='';d.unit='';d.mood=''}else d.review='';
   if(!d.body&&!d.unit&&!d.cmt&&d.score===''&&!d.att)return toast('진도, 학습 내용, 점수, 코멘트 중 하나는 입력해 주세요.');
   const btn=$('#recSave');btn.disabled=true;
   try{
-    ls.set('meta.teacher',d.teacher);if(d.subj)ls.set('meta.subj',d.subj);if(d.max!=='')ls.set('meta.max',d.max);
+    if(d.subj)ls.set('meta.subj',d.subj);if(d.max!=='')ls.set('meta.max',d.max);
     if(editRec){const r=await api('/api/records/'+editRec.id,{method:'PUT',body:d});upsert(r);close('ovRec');toast('수정했습니다.')}
     else{const r=await api('/api/records',{method:'POST',body:d});recs.push(r);pending.push(r);close('ovRec');openMsg(r)}
     renderHist();renderPending();refresh();
@@ -600,7 +645,7 @@ function openMsg(r){
   add(s.name||r.studentName||'',true);add(' 학생 학부모님');
   if(cfg.alimtalk){add(' · 받는 번호 ');add(phoneOk(s.phone)?s.phone:'번호 미등록',true)}
   else if(s.phone)add(' · '+s.phone);
-  $('#msgT').value=r.sent&&r.sentText?r.sentText:T.render(T.fit(T.vars(r,s)));
+  $('#msgT').value=r.sent&&r.sentText?r.sentText:T.message(r,s,tplKey(r));
   $('#msgT').readOnly=cfg.alimtalk;
   msgActs();open('ovMsg');
 }
@@ -659,7 +704,7 @@ $('#msgActs').addEventListener('click',async e=>{
 
 /* send all */
 $('#sendAll').addEventListener('click',()=>{
-  const ids=pending.filter(r=>phoneOk((students.find(s=>s.id===r.studentId)||{}).phone)).map(r=>r.id);
+  const ids=pending.filter(r=>inMode(r)&&phoneOk((students.find(s=>s.id===r.studentId)||{}).phone)).map(r=>r.id);
   if(!ids.length)return;
   confirmDlg(`알림톡 ${ids.length}건을 보낼까요?`,'전송 대기 중이고 학부모 휴대폰 번호가 있는 기록을 한꺼번에 보냅니다. 번호가 없는 기록은 남겨 둡니다.','보내기',async()=>{
     const b=$('#sendAll');b.disabled=true;b.textContent='보내는 중…';
@@ -669,12 +714,15 @@ $('#sendAll').addEventListener('click',()=>{
 });
 
 /* student form */
-const SF={sName:'name',sSchool:'school',sGrade:'grade',sCls:'cls',sStatus:'status',sPhone:'phone',sMemo:'memo'};
+const SF={sName:'name',sSchool:'school',sGrade:'grade',sCls:'cls',sStatus:'status',sPhone:'phone',sMemo:'memo',sExamSubject:'examSubject',sExamName:'examName',sExamDate:'examDate',sExamRange:'examRange'};
 function openSF(s){
-  editStu=s||null;$('#sfTitle').textContent=s?'학생 정보 수정':'학생 추가';
+  editStu=s||null;const ex=s?s.roster==='exam':mode==='exam';
+  $('#sfTitle').textContent=s?'학생 정보 수정':(ex?'시험대비 명단에 학생 추가':'학습관리 명단에 학생 추가');
+  $('#sExamF').hidden=!ex;
+  $('#sTeachersF legend').textContent=ex?'담당 (조교·강사, 여러 명 가능)':'담당 강사 (여러 명 가능)';
   for(const[k,f]of Object.entries(SF))$('#'+k).value=s?(s[f]??(k==='sStatus'?'재원':'')):(k==='sStatus'?'재원':'');
   const sel=new Set(s?(s.teacherIds||[]):(tFilter&&tFilter!=='-'?[tFilter]:[]));
-  $('#sTeachers').innerHTML=teachers.map(t=>`<button type="button" data-tid="${esc(t.id)}" aria-pressed="${sel.has(t.id)}">${esc(t.name)}${t.active?'':' (중지)'}</button>`).join('');
+  $('#sTeachers').innerHTML=teachers.map(t=>`<button type="button" data-tid="${esc(t.id)}" aria-pressed="${sel.has(t.id)}">${esc(tLabel(t))}${t.active?'':' (중지)'}</button>`).join('');
   $('#sTeachersNone').hidden=!!teachers.length;
   $('#sTeachersF').hidden=!isAdm();
   $('#sDel').hidden=!s||!isAdm();$('#ovSF .shb').scrollTop=0;open('ovSF');
@@ -683,6 +731,7 @@ $('#sf').addEventListener('submit',async e=>{
   e.preventDefault();
   const d={};for(const[k,f]of Object.entries(SF))d[f]=$('#'+k).value.trim();
   d.teacherIds=[...document.querySelectorAll('#sTeachers [aria-pressed="true"]')].map(b=>b.dataset.tid);
+  d.roster=editStu?(editStu.roster||'study'):mode;
   if(!d.name)return toast('이름을 입력해 주세요.');
   if(d.phone&&!phoneOk(d.phone))return toast('학부모 휴대폰 번호를 확인해 주세요. (예: 010-1234-5678)');
   try{if(editStu)await api('/api/students/'+editStu.id,{method:'PUT',body:d});else await api('/api/students',{method:'POST',body:d});
@@ -694,15 +743,15 @@ $('#sTeachers').addEventListener('click',e=>{const b=e.target.closest('button');
 
 /* teachers (원장 전용) */
 function renderTeachers(){
-  $('#tList').innerHTML=teachers.length?teachers.map(t=>{const n=students.filter(s=>(s.teacherIds||[]).includes(t.id)).length;
-    return `<div class="trow"><b>${esc(t.name)}</b><span class="tag">${t.active?'사용 중':'중지됨'}</span><span class="small">담당 ${n}명</span>
-    <button class="btn" data-t="code" data-id="${esc(t.id)}">번호 변경</button><button class="btn" data-t="${t.active?'off':'on'}" data-id="${esc(t.id)}">${t.active?'사용 중지':'다시 사용'}</button><button class="btn ghost" data-t="del" data-id="${esc(t.id)}">삭제</button></div>`}).join(''):'<p class="empty">아직 등록된 강사가 없습니다.</p>';
+  $('#tList').innerHTML=teachers.length?teachers.map(t=>{const n=allStudents.filter(s=>(s.teacherIds||[]).includes(t.id)).length;
+    return `<div class="trow"><b>${esc(t.name)}</b><span class="tag">${esc(t.title||'강사')}</span><span class="tag">${t.active?'사용 중':'중지됨'}</span><span class="small">담당 ${n}명</span>
+    <button class="btn" data-t="title" data-id="${esc(t.id)}">${t.title==='조교'?'강사로':'조교로'} 변경</button><button class="btn" data-t="code" data-id="${esc(t.id)}">번호 변경</button><button class="btn" data-t="${t.active?'off':'on'}" data-id="${esc(t.id)}">${t.active?'사용 중지':'다시 사용'}</button><button class="btn ghost" data-t="del" data-id="${esc(t.id)}">삭제</button></div>`}).join(''):'<p class="empty">아직 등록된 강사가 없습니다.</p>';
 }
 $('#tBtn').addEventListener('click',()=>{renderTeachers();open('ovT')});
 $('#tAddF').addEventListener('submit',async e=>{
   e.preventDefault();
-  try{teachers=await api('/api/teachers',{method:'POST',body:{name:$('#tName').value.trim(),code:$('#tCode').value.trim()}});
-    toast(`${$('#tName').value.trim()} 선생님을 등록했습니다. 고유 번호를 바로 알려 주세요.`);$('#tName').value='';$('#tCode').value='';renderTeachers();renderMe();renderStudents()}catch(er){fail(er)}
+  try{teachers=await api('/api/teachers',{method:'POST',body:{name:$('#tName').value.trim(),title:$('#tTitle').value,code:$('#tCode').value.trim()}});
+    toast(`${$('#tName').value.trim()} ${$('#tTitle').value}을(를) 등록했습니다. 고유 번호를 바로 알려 주세요.`);$('#tName').value='';$('#tCode').value='';renderTeachers();renderMe();renderStudents()}catch(er){fail(er)}
 });
 $('#tList').addEventListener('click',async e=>{
   const b=e.target.closest('[data-t]');if(!b)return;const id=b.dataset.id,t=teachers.find(x=>x.id===id);if(!t)return;
@@ -716,6 +765,7 @@ $('#tList').addEventListener('click',async e=>{
   }
   else if(b.dataset.t==='off')confirmDlg(`${t.name} 선생님을 사용 중지할까요?`,'바로 로그아웃되고 다시 들어올 수 없습니다. 담당 지정과 기록은 그대로 남아 ‘다시 사용’으로 되돌릴 수 있습니다.','사용 중지',()=>put({active:false}),true);
   else if(b.dataset.t==='on')put({active:true});
+  else if(b.dataset.t==='title')put({title:t.title==='조교'?'강사':'조교'});
   else if(b.dataset.t==='del')confirmDlg(`${t.name} 선생님을 삭제할까요?`,'강사 등록과 학생 담당 지정이 지워집니다. 작성한 학습 기록은 남습니다. 되돌릴 수 없습니다.','삭제',async()=>{try{teachers=await api('/api/teachers/'+id,{method:'DELETE'});renderTeachers();refresh()}catch(er){fail(er)}},true);
 });
 
@@ -725,12 +775,12 @@ $('#dlgOk').addEventListener('click',()=>{close('ovDlg');if(dlgCb)dlgCb();dlgCb=
 
 /* bulk import */
 const parseBulk=t=>t.split(/\r?\n/).map(l=>l.trim()).filter(Boolean).map(l=>l.split(l.includes('\t')?'\t':',').map(x=>x.trim())).filter(c=>c[0]&&c[0]!=='이름').map(c=>({name:c[0],school:c[1]||'',grade:c[2]||'',cls:c[3]||'',phone:c[4]||'',teacherNames:c[5]||''}));
-$('#bulkBtn').addEventListener('click',()=>{$('#bkT').value='';$('#bkInfo').textContent='';open('ovBulk')});
+$('#bulkBtn').addEventListener('click',()=>{$('#bkT').value='';$('#bkInfo').textContent='';$('#bkWhere').textContent=(mode==='exam'?'시험대비':'학습관리')+' 명단에 넣습니다.';open('ovBulk')});
 $('#bkT').addEventListener('input',()=>{const l=parseBulk($('#bkT').value);$('#bkInfo').textContent=l.length?`${l.length}명 인식: ${l.slice(0,6).map(s=>s.name).join(', ')}${l.length>6?' 외':''}`:''});
 $('#bkGo').addEventListener('click',async()=>{
   const l=parseBulk($('#bkT').value);if(!l.length)return toast('붙여넣은 명단이 없습니다.');
   const b=$('#bkGo');b.disabled=true;
-  try{const j=await api('/api/students/bulk',{method:'POST',body:{students:l}});close('ovBulk');toast(`${j.added}명 추가했습니다.${j.skipped?` 중복·빈 줄 ${j.skipped}건은 건너뛰었습니다.`:''}`);refresh()}
+  try{const j=await api('/api/students/bulk',{method:'POST',body:{students:l,roster:mode}});close('ovBulk');toast(`${j.added}명 추가했습니다.${j.skipped?` 중복·빈 줄 ${j.skipped}건은 건너뛰었습니다.`:''}`);refresh()}
   catch(e){fail(e)}finally{b.disabled=false}
 });
 
@@ -750,7 +800,7 @@ function renderLog(){
     const s=students.find(x=>x.id===r.studentId);const k=lstate(r);const [cls,lab]=LLABEL[k]||['wait',''];
     const when=r.sent?r.sentAt:r.failedAt;const n=(r.sendLog||[]).length;
     const meta=[fmtTs(when),METHOD[r.sendMethod]||'알림톡',r.sentBy&&'보낸 사람 '+r.sentBy,isAdm()&&s&&tNames(s).length&&'담당 '+tNames(s).join(', '),n>1&&`발송 ${n}회`].filter(Boolean).join(' · ');
-    return `<button class="lrow" data-act="logmsg" data-id="${esc(r.id)}"><span class="l1"><b>${esc(s?s.name:r.studentName)}</b><span class="small">${esc(fmtD(r.date))}${r.subj?' · '+esc(r.subj):''}</span><span class="badge ${cls}">${esc(lab)}</span></span><small>${esc(meta)}</small>${k==='failed'&&r.sendError?`<small style="color:var(--hot)">${esc(r.sendError)}</small>`:''}${k==='sms'&&r.delivery&&r.delivery.reason?`<small>카톡 미수신: ${esc(r.delivery.reason)}</small>`:''}</button>`}).join(''):'<p class="empty">이 조건에 맞는 전송 내역이 없습니다.</p>';
+    return `<button class="lrow" data-act="logmsg" data-id="${esc(r.id)}"><span class="l1"><b>${esc(s?s.name:r.studentName)}</b><span class="small">${esc(fmtD(r.date))}${(r.mode==='exam'?r.examSubject:r.subj)?' · '+esc(r.mode==='exam'?r.examSubject:r.subj):''}${r.teacher?' · '+esc(r.teacher):''}</span><span class="badge ${cls}">${esc(lab)}</span></span><small>${esc(meta)}</small>${k==='failed'&&r.sendError?`<small style="color:var(--hot)">${esc(r.sendError)}</small>`:''}${k==='sms'&&r.delivery&&r.delivery.reason?`<small>카톡 미수신: ${esc(r.delivery.reason)}</small>`:''}</button>`}).join(''):'<p class="empty">이 조건에 맞는 전송 내역이 없습니다.</p>';
 }
 ['#lDays','#lTeacher'].forEach(id=>$(id).addEventListener('change',loadLog));
 $('#lState').addEventListener('change',renderLog);$('#lQ').addEventListener('input',renderLog);
@@ -759,22 +809,38 @@ if(location.hash==='#log')setTimeout(loadLog,800);
 
 /* settings */
 async function openSettings(){
-  $('#setTpl').textContent=cfg.template||T.TEMPLATE;
   try{
     const c=await api('/api/settings');
     $('#setInfo').textContent=c.alimtalk?'알림톡이 켜져 있습니다.'+(c.sender?' 카톡을 못 받으면 문자로 대신 갑니다.':' 문자 대체 발송은 꺼져 있습니다.'):'알림톡이 아직 꺼져 있습니다. 아래 값을 채우면 켜집니다.';
     $('#setIp').textContent=c.serverIp?`이 서버의 IP: ${c.serverIp} — 솔라피 API Key의 허용 IP에 이 주소를 넣어 주세요.`:'';
     $('#cKey').value='';$('#cKey').placeholder=c.keyTail?`등록됨 (…${c.keyTail}) · 바꿀 때만 입력`:'솔라피 API Key';
     $('#cSecret').value='';$('#cSecret').placeholder=c.hasSecret?'등록됨 · 바꿀 때만 입력':'솔라피 API Secret';
-    $('#cSender').value=c.sender||'';$('#cPf').value=c.pfId||'';$('#cTpl').value=c.templateId||'';$('#cPw').value='';
+    $('#cSender').value=c.sender||'';$('#cPf').value=c.pfId||'';$('#cTpl').value=c.templateId||'';$('#cTpl2').value=c.tplStudyV2Id||'';$('#cTplE').value=c.tplExamId||'';$('#cAdminName').value=c.adminName||'';$('#cPw').value='';
+    const use={};use[c.tpl.study]='학습관리 기록에 사용 중';use[c.tpl.exam]=c.tpl.exam===c.tpl.study?'학습관리·시험대비 기록에 사용 중':'시험대비 기록에 사용 중';
+    $('#setTpls').innerHTML=Object.entries(T.TPL).map(([k,t],i)=>`<div style="display:grid;gap:6px;margin-top:6px"><p class="small"><b>${'①②③'[i]} ${esc(t.label)}</b>${use[k]?' — <b style="color:var(--ok)">'+use[k]+'</b>':' — 아직 사용 안 함'}</p><pre class="tpl">${esc(t.text)}</pre><button type="button" class="btn" data-cp="${k}">이 문구 복사 (솔라피 등록용)</button></div>`).join('');
     open('ovSet');
   }catch(e){fail(e)}
 }
 $('#setBtn').addEventListener('click',openSettings);
 $('#setF').addEventListener('submit',async e=>{
   e.preventDefault();
-  const body={key:$('#cKey').value.trim(),secret:$('#cSecret').value.trim(),sender:$('#cSender').value.replace(/\D/g,''),pfId:$('#cPf').value.trim(),templateId:$('#cTpl').value.trim(),newPassword:$('#cPw').value};
+  const body={key:$('#cKey').value.trim(),secret:$('#cSecret').value.trim(),sender:$('#cSender').value.replace(/\D/g,''),pfId:$('#cPf').value.trim(),templateId:$('#cTpl').value.trim(),tplStudyV2Id:$('#cTpl2').value.trim(),tplExamId:$('#cTplE').value.trim(),adminName:$('#cAdminName').value.trim(),newPassword:$('#cPw').value};
   try{const j=await api('/api/settings',{method:'PUT',body});close('ovSet');toast(j.alimtalk?'저장했습니다. 알림톡이 켜져 있습니다.':'저장했습니다. 알림톡은 아직 꺼져 있습니다.');refresh()}catch(er){fail(er)}
+});
+
+$('#setTpls').addEventListener('click',async e=>{const b=e.target.closest('[data-cp]');if(!b)return;try{await navigator.clipboard.writeText(T.TPL[b.dataset.cp].text);toast('복사했습니다. 솔라피 템플릿 등록 화면에 붙여넣으세요.')}catch(er){toast('복사가 막혔습니다. 글을 길게 눌러 직접 복사해 주세요.')}});
+
+/* 수업 명단 → 시험대비 명단 */
+const cpCand=()=>{const have=new Set(allStudents.filter(s=>s.roster==='exam').map(s=>s.name+'|'+(s.school||'')));return allStudents.filter(s=>(s.roster||'study')==='study'&&isActive(s)&&!have.has(s.name+'|'+(s.school||''))).sort(byName)};
+$('#copyBtn').addEventListener('click',()=>{
+  const l=cpCand();$('#cpAll').checked=false;
+  $('#cpList').innerHTML=l.length?l.map(s=>`<label class="item" style="flex-direction:row;font-weight:400;color:var(--ink)"><input type="checkbox" value="${esc(s.id)}" style="width:22px;height:22px;accent-color:var(--brand)"><span class="it"><b>${esc(s.name)}</b><small>${esc(stuLine(s)||'학교 정보 없음')}</small></span></label>`).join(''):'<p class="empty">가져올 학생이 없습니다. (모두 이미 시험대비 명단에 있습니다)</p>';
+  open('ovCopy');
+});
+$('#cpAll').addEventListener('change',e=>document.querySelectorAll('#cpList input').forEach(x=>{x.checked=e.target.checked}));
+$('#cpGo').addEventListener('click',async()=>{
+  const ids=[...document.querySelectorAll('#cpList input:checked')].map(x=>x.value);if(!ids.length)return toast('가져올 학생을 골라 주세요.');
+  try{const j=await api('/api/students/copy',{method:'POST',body:{ids,roster:'exam'}});close('ovCopy');toast(`${j.added}명을 시험대비 명단에 넣었습니다.${isAdm()?' 학생별로 담당(조교)을 지정해 주세요.':''}`);refresh()}catch(e){fail(e)}
 });
 
 /* first-time setup */
