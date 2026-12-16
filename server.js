@@ -585,7 +585,7 @@ app.get('/api/export.csv', wrap(async (req, res) => {
   res.send('﻿' + lines.join('\r\n'));
 }));
 
-app.use(express.static(path.join(__dirname, 'public'), { maxAge: '1h', setHeaders: (res, p) => { if (p.endsWith('.html')) res.set('Cache-Control', 'no-cache'); } }));
+app.use(express.static(path.join(__dirname, 'public'), { maxAge: '1h', setHeaders: (res, p) => { if (/\.(html|js|webmanifest)$/.test(p)) res.set('Cache-Control', 'no-cache'); } }));
 
 migrate().then(loadSettings).then(() => {
   detectServerIp();
