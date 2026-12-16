@@ -91,23 +91,34 @@ h2{font-size:20px;margin:0;font-weight:800}
     <div id="pList" class="list"></div>
   </section>
 
+  <section id="v-log" hidden>
+    <div class="vh"><h2>전송 내역</h2><span class="mute" id="lCount" style="margin:0"></span></div>
+    <div class="tools">
+      <select id="lDays" aria-label="기간" style="width:auto;min-height:44px"><option value="7">최근 7일</option><option value="30" selected>최근 30일</option><option value="365">최근 1년</option><option value="3650">전체</option></select>
+      <select id="lTeacher" aria-label="담당 강사" style="width:auto;min-height:44px"></select>
+      <select id="lState" aria-label="결과" style="width:auto;min-height:44px"><option value="">결과: 전체</option><option value="kakao">카톡 도착</option><option value="sms">문자로 도착</option><option value="wait">확인 중</option><option value="failed">실패</option><option value="manual">직접·휴대폰 문자</option></select>
+      <input id="lQ" type="search" placeholder="학생 이름" style="width:auto;flex:1;min-width:8em">
+    </div>
+    <div class="list" id="lList"><p class="empty">불러오는 중…</p></div>
+  </section>
+
   <section id="v-manage" hidden>
-    <div class="vh"><h2>학생 관리</h2><button class="btn pri" data-act="add-stu">학생 추가</button></div>
+    <div class="vh"><h2 id="manageTitle">학생 관리</h2><button class="btn pri" data-act="add-stu">학생 추가</button></div>
     <div class="tools">
       <button class="btn pri" id="tBtn">강사 관리</button>
       <button class="btn" id="bulkBtn">엑셀 명단 붙여넣기</button>
-      <a class="btn" href="/api/export.csv">기록 엑셀 백업</a>
+      <a class="btn" id="expBtn" href="/api/export.csv">기록 엑셀 백업</a>
       <button class="btn" id="setBtn">알림톡 설정</button>
       <label class="chk"><input type="checkbox" id="showAll">휴원·퇴원 포함</label>
       <select id="tFilter" aria-label="담당 강사별 보기" style="width:auto;min-height:44px"></select>
     </div>
     <div id="mList" class="list"></div>
-    <p class="tip">강사는 ‘강사 관리’에서 정해 준 고유 번호로 로그인하고, 담당으로 지정된 학생만 봅니다. 원장 접속 코드로 들어오면 모든 학생이 보입니다. 휴대폰 브라우저 메뉴의 ‘홈 화면에 추가’로 앱처럼 쓸 수 있습니다.</p>
+    <p class="tip" id="mTip">강사는 ‘강사 관리’에서 정해 준 고유 번호로 로그인하고, 담당으로 지정된 학생만 봅니다. 원장 접속 코드로 들어오면 모든 학생이 보입니다. 휴대폰 브라우저 메뉴의 ‘홈 화면에 추가’로 앱처럼 쓸 수 있습니다.</p>
   </section>
 </main>
 
 <style>
-.tabs{position:fixed;inset:auto 0 0;display:grid;grid-template-columns:repeat(3,1fr);background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+.tabs{position:fixed;inset:auto 0 0;display:grid;grid-template-columns:repeat(4,1fr);background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
 .tabs button{border:0;background:none;display:grid;justify-items:center;gap:2px;padding:8px 0 10px;font-size:12px;color:var(--mute);position:relative;min-height:58px}
 .tabs svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .tabs [aria-current=page]{color:var(--brand);font-weight:700}
@@ -116,6 +127,7 @@ h2{font-size:20px;margin:0;font-weight:800}
 <nav class="tabs">
   <button data-v="students"><svg viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>학습 기록</button>
   <button data-v="send"><svg viewBox="0 0 24 24"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/></svg>전송 대기<span class="bd" id="pBadge" hidden></span></button>
+  <button data-v="log"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>전송 내역</button>
   <button data-v="manage"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg>학생 관리</button>
 </nav>
 
@@ -170,6 +182,10 @@ textarea{resize:vertical;line-height:1.5}
 .body{margin:0;white-space:pre-line;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;font-size:15px}
 .rf{display:flex;flex-wrap:wrap;gap:6px}.rf span{font-size:13px;color:var(--mute);background:var(--soft);padding:2px 8px;border-radius:8px}
 .ra{display:flex;gap:8px;flex-wrap:wrap}.ra .btn{padding:0 14px;font-size:14px}
+.lrow{display:grid;gap:4px;width:100%;text-align:start;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+.lrow .l1{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.lrow .l1 b{font-size:16px}
+.lrow small{color:var(--mute);font-size:13px}
 .trow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:var(--card)}
 .trow b{flex:1;font-size:16px;min-width:6em}
 .trow .btn{min-height:40px;padding:0 12px;font-size:14px}
@@ -208,7 +224,7 @@ pre.tpl{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:1
     <div class="row2"><label>학교<input id="sSchool" placeholder="예: 보문고"></label><label>학년<select id="sGrade"></select></label></div>
     <div class="row2"><label>반<input id="sCls" placeholder="예: 고1 통합과학 A"></label><label>상태<select id="sStatus"><option>재원</option><option>휴원</option><option>퇴원</option></select></label></div>
     <label>학부모 휴대폰<input id="sPhone" type="tel" inputmode="tel" placeholder="010-0000-0000"></label>
-    <fieldset><legend>담당 강사 (여러 명 가능)</legend><div class="seg" id="sTeachers"></div><p class="small" id="sTeachersNone" hidden>등록된 강사가 없습니다. ‘강사 관리’에서 먼저 등록해 주세요.</p></fieldset>
+    <fieldset id="sTeachersF"><legend>담당 강사 (여러 명 가능)</legend><div class="seg" id="sTeachers"></div><p class="small" id="sTeachersNone" hidden>등록된 강사가 없습니다. ‘강사 관리’에서 먼저 등록해 주세요.</p></fieldset>
     <label>메모<textarea id="sMemo" rows="2" placeholder="목표 대학, 약한 단원 등"></textarea></label>
     <p class="small">알림톡은 ‘학부모 휴대폰’ 번호로 갑니다.</p>
     <div class="foot"><button type="submit" class="btn pri big">저장</button></div>
@@ -366,7 +382,7 @@ $('#loginF').addEventListener('submit',async e=>{e.preventDefault();$('#loginE')
 $('#logout').addEventListener('click',async()=>{try{await api('/api/logout',{method:'POST'})}catch(e){}showLogin()});
 
 /* routing */
-const VIEWS=['students','send','manage'];
+const VIEWS=['students','send','log','manage'];
 const route=()=>{const h=location.hash.slice(1);const v=VIEWS.includes(h)?h:'students';VIEWS.forEach(x=>{$('#v-'+x).hidden=x!==v;$(`.tabs [data-v="${x}"]`).setAttribute('aria-current',x===v?'page':'false')})};
 addEventListener('hashchange',()=>{route();scrollTo(0,0)});
 document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>{location.hash=b.dataset.v}));
@@ -395,19 +411,19 @@ async function loadHist(){
   try{const l=await api('/api/records?studentId='+encodeURIComponent(id));if(cur===id){recs=l;renderHist()}}
   catch(e){if(cur===id)$('#hist').innerHTML='<p class="empty">기록을 불러오지 못했습니다.</p>'}
 }
-const reloadAll=()=>{refresh();loadHist()};
+const reloadAll=()=>{refresh();loadHist();if(location.hash==='#log')loadLog()};
 setInterval(()=>{if(document.visibilityState==='visible'&&!stack.some(s=>s!=='ovStu'))reloadAll()},20000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')reloadAll()});
 
 const isAdm=()=>me.role==='admin';
 function renderMe(){
   $('#meLine').innerHTML=isAdm()?'<b>원장</b> (전체 관리)':`<b>${esc(me.name)}</b> 선생님 · 담당 학생만 보입니다`;
-  $('.tabs [data-v="manage"]').hidden=!isAdm();
-  document.querySelector('.tabs').style.gridTemplateColumns=isAdm()?'':'repeat(2,1fr)';
-  if(!isAdm()&&location.hash==='#manage')location.hash='students';
-  $('#stuEdit').hidden=!isAdm();
+  for(const id of ['#tBtn','#setBtn','#expBtn','#tFilter','#lTeacher'])$(id).hidden=!isAdm();
+  $('#manageTitle').textContent=isAdm()?'학생 관리':'내 학생 관리';
+  if(!isAdm())$('#mTip').textContent='여기서 추가한 학생은 자동으로 선생님 담당이 됩니다. 그만둔 학생은 상태를 ‘퇴원’으로 바꿔 주세요. 학생 삭제와 담당 변경은 원장님이 합니다.';
   const tf=$('#tFilter');const v=tFilter;
-  tf.hidden=!teachers.length;
+  tf.hidden=!isAdm()||!teachers.length;
+  const lt=$('#lTeacher');const lv=lt.value;lt.innerHTML='<option value="">강사: 전체</option>'+teachers.map(t=>`<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('');lt.value=[...lt.options].some(o=>o.value===lv)?lv:'';
   tf.innerHTML='<option value="">담당 강사: 전체</option><option value="-">담당 없음</option>'+teachers.map(t=>`<option value="${esc(t.id)}">${esc(t.name)}${t.active?'':' (중지)'}</option>`).join('');
   tf.value=[...tf.options].some(o=>o.value===v)?v:'';
 }
@@ -441,8 +457,9 @@ $('#tFilter').addEventListener('change',e=>{tFilter=e.target.value;renderStudent
 /* records */
 const hasScore=r=>r.score!==null&&r.score!==undefined&&r.score!=='';
 const cmpRec=(a,b)=>(b.date||'').localeCompare(a.date||'')||(b.createdAt||0)-(a.createdAt||0);
-const findRec=id=>recs.find(r=>r.id===id)||pending.find(r=>r.id===id);
-const upsert=r=>{for(const l of [recs,pending]){const i=l.findIndex(x=>x.id===r.id);if(i>-1)l[i]=r}if(r.sent)pending=pending.filter(x=>x.id!==r.id)};
+let logs=[];
+const findRec=id=>recs.find(r=>r.id===id)||pending.find(r=>r.id===id)||logs.find(r=>r.id===id);
+const upsert=r=>{for(const l of [recs,pending,logs]){const i=l.findIndex(x=>x.id===r.id);if(i>-1)l[i]=r}if(r.sent)pending=pending.filter(x=>x.id!==r.id);if(location.hash==='#log')renderLog()};
 const dState=r=>r.delivery&&r.delivery.state;
 function badge(r){
   if(r.sent&&r.sendMethod==='alimtalk'){
@@ -458,7 +475,7 @@ function badge(r){
 function recCard(r,withName){
   const st=students.find(s=>s.id===r.studentId);
   const nm=st?st.name:(r.studentName||'');
-  const chips=[r.att,hasScore(r)&&'테스트 '+T.scoreText(r),r.hw&&'과제 '+r.hw,r.mood&&'태도 '+r.mood,r.teacher].filter(Boolean);
+  const chips=[r.att,hasScore(r)&&'테스트 '+T.scoreText(r),r.hw&&'과제 '+r.hw,r.mood&&'태도 '+r.mood,r.teacher&&'작성 '+r.teacher,r.sent&&r.sentBy&&'보냄 '+r.sentBy].filter(Boolean);
   return `<article class="rec">
   <div class="rh">${withName?`<button class="lnk" data-act="stu" data-id="${esc(r.studentId)}">${esc(nm)}</button>`:''}<b>${esc(fmtD(r.date))}</b>${r.subj?`<span class="tag">${esc(r.subj)}</span>`:''}${badge(r)}</div>
   ${!r.sent&&r.sendStatus==='failed'&&r.sendError?`<p class="err">${esc(r.sendError)}</p>`:''}
@@ -540,7 +557,7 @@ function openMsg(r){
   add(s.name||r.studentName||'',true);add(' 학생 학부모님');
   if(cfg.alimtalk){add(' · 받는 번호 ');add(phoneOk(s.phone)?s.phone:'번호 미등록',true)}
   else if(s.phone)add(' · '+s.phone);
-  $('#msgT').value=T.render(T.fit(T.vars(r,s)));
+  $('#msgT').value=r.sent&&r.sentText?r.sentText:T.render(T.fit(T.vars(r,s)));
   $('#msgT').readOnly=cfg.alimtalk;
   msgActs();open('ovMsg');
 }
@@ -616,7 +633,8 @@ function openSF(s){
   const sel=new Set(s?(s.teacherIds||[]):(tFilter&&tFilter!=='-'?[tFilter]:[]));
   $('#sTeachers').innerHTML=teachers.map(t=>`<button type="button" data-tid="${esc(t.id)}" aria-pressed="${sel.has(t.id)}">${esc(t.name)}${t.active?'':' (중지)'}</button>`).join('');
   $('#sTeachersNone').hidden=!!teachers.length;
-  $('#sDel').hidden=!s;$('#ovSF .shb').scrollTop=0;open('ovSF');
+  $('#sTeachersF').hidden=!isAdm();
+  $('#sDel').hidden=!s||!isAdm();$('#ovSF .shb').scrollTop=0;open('ovSF');
 }
 $('#sf').addEventListener('submit',async e=>{
   e.preventDefault();
@@ -673,6 +691,29 @@ $('#bkGo').addEventListener('click',async()=>{
   catch(e){fail(e)}finally{b.disabled=false}
 });
 
+/* 전송 내역 */
+const lstate=r=>{if(!r.sent)return r.sendStatus==='failed'?'failed':'';if(r.sendMethod!=='alimtalk')return 'manual';const d=dState(r);return d==='kakao'||d==='sms'||d==='failed'?d:'wait'};
+const LLABEL={kakao:['ok','카톡 도착'],sms:['warn','문자로 도착'],wait:['wait','확인 중'],failed:['hot','실패'],manual:['ok','직접·문자 전송']};
+const METHOD={alimtalk:'알림톡',phone:'휴대폰 문자',manual:'직접 전송'};
+async function loadLog(){
+  const qs=new URLSearchParams({days:$('#lDays').value});if(isAdm()&&$('#lTeacher').value)qs.set('teacher',$('#lTeacher').value);
+  try{logs=await api('/api/sendlog?'+qs);renderLog()}catch(e){if(!e.auth)$('#lList').innerHTML='<p class="empty">내역을 불러오지 못했습니다.</p>'}
+}
+function renderLog(){
+  const st=$('#lState').value,qn=$('#lQ').value.trim();
+  const l=logs.filter(r=>(!st||lstate(r)===st)&&(!qn||match(students.find(s=>s.id===r.studentId)||{name:r.studentName},qn)));
+  $('#lCount').textContent=`${l.length}건`;
+  $('#lList').innerHTML=l.length?l.map(r=>{
+    const s=students.find(x=>x.id===r.studentId);const k=lstate(r);const [cls,lab]=LLABEL[k]||['wait',''];
+    const when=r.sent?r.sentAt:r.failedAt;const n=(r.sendLog||[]).length;
+    const meta=[fmtTs(when),METHOD[r.sendMethod]||'알림톡',r.sentBy&&'보낸 사람 '+r.sentBy,isAdm()&&s&&tNames(s).length&&'담당 '+tNames(s).join(', '),n>1&&`발송 ${n}회`].filter(Boolean).join(' · ');
+    return `<button class="lrow" data-act="logmsg" data-id="${esc(r.id)}"><span class="l1"><b>${esc(s?s.name:r.studentName)}</b><span class="small">${esc(fmtD(r.date))}${r.subj?' · '+esc(r.subj):''}</span><span class="badge ${cls}">${esc(lab)}</span></span><small>${esc(meta)}</small>${k==='failed'&&r.sendError?`<small style="color:var(--hot)">${esc(r.sendError)}</small>`:''}${k==='sms'&&r.delivery&&r.delivery.reason?`<small>카톡 미수신: ${esc(r.delivery.reason)}</small>`:''}</button>`}).join(''):'<p class="empty">이 조건에 맞는 전송 내역이 없습니다.</p>';
+}
+['#lDays','#lTeacher'].forEach(id=>$(id).addEventListener('change',loadLog));
+$('#lState').addEventListener('change',renderLog);$('#lQ').addEventListener('input',renderLog);
+addEventListener('hashchange',()=>{if(location.hash==='#log')loadLog()});
+if(location.hash==='#log')setTimeout(loadLog,800);
+
 /* settings */
 async function openSettings(){
   $('#setTpl').textContent=cfg.template||T.TEMPLATE;
@@ -712,6 +753,7 @@ document.addEventListener('click',e=>{
     case'add-stu':openSF(null);break;
     case'go-manage':location.hash='manage';break;
     case'msg':{const r=findRec(id);if(r)openMsg(r);break}
+    case'logmsg':{const r=findRec(id);if(r)openMsg(r);break}
     case'redit':{const r=findRec(id);if(r)openRec(r);break}
     case'rdel':confirmDlg('이 기록을 삭제할까요?','삭제한 기록은 되돌릴 수 없습니다.','삭제',async()=>{try{await api('/api/records/'+id,{method:'DELETE'});recs=recs.filter(r=>r.id!==id);pending=pending.filter(r=>r.id!==id);renderHist();renderPending();toast('삭제했습니다.');refresh()}catch(er){fail(er)}},true);break;
   }

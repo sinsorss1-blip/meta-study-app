@@ -191,18 +191,25 @@ async function sendAlimtalk(rec, stu) {
   return { groupId: res && res.groupInfo && res.groupInfo.groupId || null, to };
 }
 
-async function sendOne(id, force) {
+async function appendLog(id, entry) {
+  await q(`update records set data = jsonb_set(data, '{sendLog}', coalesce(data->'sendLog', '[]'::jsonb) || $2::jsonb) where id = $1`, [id, JSON.stringify([entry])]);
+}
+async function sendOne(id, force, user) {
+  const by = user ? user.name : '';
   const rec = await getRecord(id);
   if (!rec) return { id, ok: false, error: '기록을 찾을 수 없습니다.' };
   if (rec.sent && rec.sendMethod === 'alimtalk' && !force) return { id, ok: false, error: '이미 알림톡으로 보낸 기록입니다.', already: true };
   const stu = await getStudent(rec.studentId);
   try {
     const r = await sendAlimtalk(rec, stu);
-    const out = await patchRecord(id, { sentAt: Date.now(), sendMethod: 'alimtalk', sendStatus: 'ok', sendError: null, groupId: r.groupId, sentTo: r.to, delivery: { state: 'pending' } }, true);
+    const at = Date.now(), text = T.render(T.fit(T.vars(rec, stu)));
+    await appendLog(id, { at, by, method: 'alimtalk', ok: true, to: r.to });
+    const out = await patchRecord(id, { sentAt: at, sentBy: by, sentText: text, sendMethod: 'alimtalk', sendStatus: 'ok', sendError: null, groupId: r.groupId, sentTo: r.to, delivery: { state: 'pending' } }, true);
     setTimeout(() => checkDelivery(out).catch(() => {}), 20e3);
     return { id, ok: true, record: out };
   } catch (e) {
-    const out = await patchRecord(id, { sendStatus: 'failed', sendError: String(e.message).slice(0, 300), failedAt: Date.now() });
+    await appendLog(id, { at: Date.now(), by, method: 'alimtalk', ok: false, error: String(e.message).slice(0, 200) });
+    const out = await patchRecord(id, { sendStatus: 'failed', sendError: String(e.message).slice(0, 300), failedAt: Date.now(), sentBy: by });
     return { id, ok: false, error: e.message, record: out };
   }
 }
@@ -313,7 +320,7 @@ async function recordFor(req, id) {
   if (isAdmin(req)) return rec;
   return canSee(req, await getStudent(rec.studentId)) ? rec : null;
 }
-app.use(['/api/settings', '/api/students', '/api/teachers', '/api/export.csv'], (req, res, next) => adminOnly(req, res, next));
+app.use(['/api/settings', '/api/teachers', '/api/export.csv'], (req, res, next) => adminOnly(req, res, next));
 
 app.get('/api/me', (req, res) => res.json(req.user));
 
@@ -392,6 +399,7 @@ app.get('/api/bootstrap', wrap(async (req, res) => {
 /* students */
 app.post('/api/students', wrap(async (req, res) => {
   const d = cleanStudent(req.body || {}); if (!d.name) return res.status(400).json({ error: '이름을 입력해 주세요.' });
+  if (!isAdmin(req)) d.teacherIds = [req.user.tid]; // 강사가 추가한 학생은 본인 담당
   const id = newId(); await q('insert into students(id,data) values($1,$2)', [id, d]); res.json({ id, ...d });
 }));
 app.post('/api/students/bulk', wrap(async (req, res) => {
@@ -405,6 +413,7 @@ app.post('/api/students/bulk', wrap(async (req, res) => {
       if (raw && raw.teacherNames) raw.teacherIds = String(raw.teacherNames).split(/[\/,·]+/).map(n => n.trim()).filter(Boolean)
         .map(n => [...TEACHERS.values()].find(t => t.name === n || t.name.replace(/\s*선생님$/, '') === n.replace(/\s*선생님$/, ''))).filter(Boolean).map(t => t.id);
       const d = cleanStudent(raw); const k = d.name + '|' + d.school;
+      if (!isAdmin(req)) d.teacherIds = [req.user.tid];
       if (!d.name || have.has(k)) { skipped++; continue; }
       have.add(k); await client.query('insert into students(id,data) values($1,$2)', [newId(), d]); added++;
     }
@@ -414,11 +423,16 @@ app.post('/api/students/bulk', wrap(async (req, res) => {
 }));
 app.put('/api/students/:id', wrap(async (req, res) => {
   const d = cleanStudent(req.body || {}); if (!d.name) return res.status(400).json({ error: '이름을 입력해 주세요.' });
+  if (!isAdmin(req)) {
+    const cur = await getStudent(req.params.id);
+    if (!canSee(req, cur)) return res.status(404).json({ error: '학생을 찾을 수 없습니다.' });
+    d.teacherIds = cur.teacherIds || []; // 담당 지정은 원장만 바꿈
+  }
   const r = await q('update students set data=$2, updated_at=now() where id=$1 returning *', [req.params.id, d]);
   if (!r.rows[0]) return res.status(404).json({ error: '학생을 찾을 수 없습니다.' });
   res.json(stuRow(r.rows[0]));
 }));
-app.delete('/api/students/:id', wrap(async (req, res) => { await q('delete from students where id=$1', [req.params.id]); res.json({ ok: true }); }));
+app.delete('/api/students/:id', adminOnly, wrap(async (req, res) => { await q('delete from students where id=$1', [req.params.id]); res.json({ ok: true }); }));
 
 /* records */
 app.get('/api/records', wrap(async (req, res) => {
@@ -455,7 +469,8 @@ app.post('/api/records/:id/mark', wrap(async (req, res) => {
   if (!await recordFor(req, req.params.id)) return res.status(404).json({ error: '기록을 찾을 수 없습니다.' });
   const sent = !!(req.body && req.body.sent);
   const method = req.body && req.body.method === 'phone' ? 'phone' : 'manual';
-  const out = await patchRecord(req.params.id, sent ? { sentAt: Date.now(), sendMethod: method, sendStatus: 'ok', sendError: null } : { sentAt: null, sendMethod: null, sendStatus: null }, sent);
+  if (sent) await appendLog(req.params.id, { at: Date.now(), by: req.user.name, method, ok: true });
+  const out = await patchRecord(req.params.id, sent ? { sentAt: Date.now(), sentBy: req.user.name, sendMethod: method, sendStatus: 'ok', sendError: null } : { sentAt: null, sendMethod: null, sendStatus: null }, sent);
   if (!out) return res.status(404).json({ error: '기록을 찾을 수 없습니다.' });
   res.json(out);
 }));
@@ -464,7 +479,7 @@ app.post('/api/records/:id/mark', wrap(async (req, res) => {
 app.post('/api/records/:id/send', wrap(async (req, res) => {
   if (!ALIM_ON) return res.status(400).json({ error: '알림톡 설정이 아직 끝나지 않았습니다.' });
   if (!await recordFor(req, req.params.id)) return res.status(404).json({ error: '기록을 찾을 수 없습니다.' });
-  const r = await sendOne(req.params.id, !!(req.body && req.body.force));
+  const r = await sendOne(req.params.id, !!(req.body && req.body.force), req.user);
   res.status(r.ok ? 200 : r.already ? 409 : 502).json(r);
 }));
 app.post('/api/records/:id/check', wrap(async (req, res) => {
@@ -480,9 +495,22 @@ app.post('/api/send-batch', wrap(async (req, res) => {
   const results = [];
   for (const id of ids) {
     if (!await recordFor(req, String(id))) { results.push({ id, ok: false, error: '기록을 찾을 수 없습니다.' }); continue; }
-    results.push(await sendOne(String(id), false));
+    results.push(await sendOne(String(id), false, req.user));
   }
   res.json({ results, ok: results.filter(r => r.ok).length, failed: results.filter(r => !r.ok).length });
+}));
+
+/* 전송 내역: 원장은 전체, 강사는 담당 학생 */
+app.get('/api/sendlog', wrap(async (req, res) => {
+  const days = Math.min(3650, Math.max(1, Number(req.query.days) || 30));
+  const since = Date.now() - days * 864e5;
+  const params = [since];
+  let where = `((data->>'sentAt')::bigint > $1 or (data->>'failedAt')::bigint > $1 or (data->>'sendStatus') = 'failed')`;
+  if (!isAdmin(req)) { params.push(req.user.tid); where += ` and student_id in (select id from students where data->'teacherIds' ? $${params.length})`; }
+  else if (req.query.teacher) { params.push(String(req.query.teacher)); where += ` and student_id in (select id from students where data->'teacherIds' ? $${params.length})`; }
+  const r = await q(`select * from records where ${where}
+    order by greatest(coalesce((data->>'sentAt')::bigint, 0), coalesce((data->>'failedAt')::bigint, 0)) desc limit 1000`, params);
+  res.json(r.rows.map(recRow));
 }));
 
 /* 엑셀 백업 */
@@ -490,14 +518,14 @@ const DELIVERY_LABEL = { kakao: '카톡 도착', sms: '문자로 도착', pendin
 app.get('/api/export.csv', wrap(async (req, res) => {
   const r = await q(`select r.*, s.data as s from records r left join students s on s.id = r.student_id order by r.date desc, r.created_at desc`);
   const cell = v => { v = v === null || v === undefined ? '' : String(v); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
-  const head = ['날짜', '학생', '학교', '학년', '출결', '과목', '진도', '학습 내용', '테스트', '점수', '만점', '지난 과제', '다음 과제', '수업 태도', '선생님 코멘트', '작성 강사', '전송', '전송 방식', '전송 시각', '도착 결과'];
+  const head = ['날짜', '학생', '학교', '학년', '출결', '과목', '진도', '학습 내용', '테스트', '점수', '만점', '지난 과제', '다음 과제', '수업 태도', '선생님 코멘트', '작성 강사', '전송', '전송 방식', '전송 시각', '도착 결과', '보낸 사람', '담당 강사'];
   const lines = [head.join(',')];
   for (const row of r.rows) {
     const d = row.data, s = row.s || {};
     const at = d.sentAt ? new Date(d.sentAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) : '';
     lines.push([row.date, s.name || d.studentName, s.school, s.grade, d.att, d.subj, d.unit, d.body, d.testName, d.score, d.max, d.hw, d.next, d.mood, d.cmt, d.teacher,
       row.sent ? '완료' : '미전송', d.sendMethod === 'alimtalk' ? '알림톡' : d.sendMethod === 'phone' ? '휴대폰 문자' : d.sendMethod === 'manual' ? '직접' : '', at,
-      DELIVERY_LABEL[d.delivery && d.delivery.state] || ''].map(cell).join(','));
+      DELIVERY_LABEL[d.delivery && d.delivery.state] || '', d.sentBy, ((s.teacherIds || []).map(id => (TEACHERS.get(id) || {}).name).filter(Boolean)).join('/')].map(cell).join(','));
   }
   const day = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' });
   res.set('Content-Type', 'text/csv; charset=utf-8');
