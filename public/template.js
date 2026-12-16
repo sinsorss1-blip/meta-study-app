@@ -35,6 +35,16 @@
     return [what, when].filter(Boolean).join(' · ');
   }
   const name = (r, s) => (s && s.name) || r.studentName || '';
+  /* 시험대비 교재: 여러 권 [{name, pct}] (예전 기록은 examBook/progress 한 권) */
+  function booksOf(r) {
+    if (Array.isArray(r.books)) return r.books.filter(b => b && has(b.pct));
+    return has(r.progress) ? [{ name: T(r.examBook), pct: r.progress }] : [];
+  }
+  function booksText(r, multiline) {
+    const l = booksOf(r).map(b => `${b.name ? T(b.name) + ' ' : ''}${b.pct}%`);
+    if (!l.length) return '';
+    return l.length > 1 && multiline ? '\n' + l.map(x => '- ' + x).join('\n') : l.join(' / ');
+  }
 
   const TPL = {
     study_v1: {
@@ -61,7 +71,7 @@
           '학부모': '학부모님', '이름': name(r, s), '날짜': fmtDate(r.date),
           '출결': r.att || '-',
           '진도': [r.mode === 'exam' ? '시험대비' : r.subj, r.unit].filter(Boolean).join(' / ') || '-',
-          '학습내용': [r.mode === 'exam' && has(r.progress) && `시험대비 교재${r.examBook ? ' ' + T(r.examBook) : ''} ${r.progress}% 진행`, T(r.body)].filter(Boolean).join('\n') || '-',
+          '학습내용': [r.mode === 'exam' && booksText(r) && `시험대비 교재 진행: ${booksText(r)}`, T(r.body)].filter(Boolean).join('\n') || '-',
           '테스트': scoreText(r) || '-', '과제': hw || '-', '태도': r.mood || '-', '코멘트': T(r.cmt) || '-'
         };
       }
@@ -114,11 +124,10 @@
       ].join('\n'),
       fit: ['학습내용', '코멘트', '다음과제'],
       build(r, s) {
-        const bk = [T(r.examBook), has(r.progress) && `${r.progress}%`].filter(Boolean).join(' ');
         return {
           '이름': name(r, s), '날짜': fmtDate(r.date), '담당': T(r.teacher) || '-',
           '출결': r.att || '-', '학습내용': T(r.body) || '-', '테스트': scoreText(r) || '-',
-          '교재진행': has(r.progress) ? bk : '-', '다음과제': T(r.next) || '-', '코멘트': T(r.cmt) || '-'
+          '교재진행': booksText(r, true) || '-', '다음과제': T(r.next) || '-', '코멘트': T(r.cmt) || '-'
         };
       }
     }
@@ -140,7 +149,7 @@
   }
   const message = (r, s, key) => render(fit(vars(r, s, key), key), key);
 
-  const api = { TPL, MAX, TEMPLATE: TPL.study_v1.text, fmtDate, dday, scoreText, hwText, examText, vars, render, fit, message };
+  const api = { TPL, MAX, TEMPLATE: TPL.study_v1.text, fmtDate, dday, scoreText, hwText, examText, booksOf, booksText, vars, render, fit, message };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.MetaTemplate = api;
 })(typeof self !== 'undefined' ? self : this);

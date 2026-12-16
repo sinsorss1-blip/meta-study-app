@@ -123,6 +123,7 @@ function cleanStudent(b) {
   d.status = ['재원', '휴원', '퇴원'].includes(b.status) ? b.status : '재원';
   d.roster = b.roster === 'exam' ? 'exam' : 'study';
   for (const f of ['examName', 'examSubject', 'examRange', 'examBook']) d[f] = str(b[f], 200);
+  d.examBooks = Array.isArray(b.examBooks) ? b.examBooks.map(x => str(x, 100)).filter(Boolean).slice(0, 12) : (d.examBook ? [d.examBook] : []);
   d.examDate = DATE_RE.test(b.examDate) ? b.examDate : '';
   d.teacherIds = Array.isArray(b.teacherIds) ? [...new Set(b.teacherIds.map(String))].filter(id => TEACHERS.has(id)) : [];
   return d;
@@ -137,6 +138,8 @@ function cleanRecord(b) {
   d.mode = b.mode === 'exam' ? 'exam' : 'study';
   d.examRange = str(b.examRange, 300); // 시험범위
   d.progress = num(b.progress); if (d.progress !== null) d.progress = Math.max(0, Math.min(100, Math.round(d.progress)));
+  const pct = x => { const n = num(x); return n === null ? null : Math.max(0, Math.min(100, Math.round(n))); };
+  if (Array.isArray(b.books)) d.books = b.books.slice(0, 12).map(x => ({ name: str(x && x.name, 100), pct: pct(x && x.pct) })).filter(x => x.name || x.pct !== null);
   d.date = DATE_RE.test(b.date) ? b.date : null;
   return d;
 }
@@ -498,7 +501,7 @@ app.post('/api/records', wrap(async (req, res) => {
   const id = newId();
   const r = await q('insert into records(id,student_id,date,sent,data) values($1,$2,$3,false,$4) returning *', [id, stu.id, d.date, d]);
   if (d.mode === 'exam') { // 시험 정보는 학생에도 저장해 다음 기록 때 자동으로 채움
-    const ex = {}; for (const k of ['examBook']) if (d[k]) ex[k] = d[k];
+    const ex = {}; if (Array.isArray(d.books)) { const n = d.books.map(x => x.name).filter(Boolean); if (n.length) ex.examBooks = n; }
     if (Object.keys(ex).length) await q('update students set data = data || $2::jsonb where id=$1', [stu.id, JSON.stringify(ex)]);
   }
   res.json(recRow(r.rows[0]));
@@ -606,12 +609,12 @@ const DELIVERY_LABEL = { kakao: '카톡 도착', sms: '문자로 도착', pendin
 app.get('/api/export.csv', wrap(async (req, res) => {
   const r = await q(`select r.*, s.data as s from records r left join students s on s.id = r.student_id order by r.date desc, r.created_at desc`);
   const cell = v => { v = v === null || v === undefined ? '' : String(v); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
-  const head = ['구분', '시험대비 교재', '교재 진행률', '날짜', '학생', '학교', '학년', '출결', '과목', '진도', '학습 내용', '보완할 부분', '테스트', '점수', '만점', '과제 수행', '다음 과제', '수업 태도', '선생님 코멘트', '작성 강사', '전송', '전송 방식', '전송 시각', '도착 결과', '보낸 사람', '담당 강사'];
+  const head = ['구분', '시험대비 교재 진행', '날짜', '학생', '학교', '학년', '출결', '과목', '진도', '학습 내용', '보완할 부분', '테스트', '점수', '만점', '과제 수행', '다음 과제', '수업 태도', '선생님 코멘트', '작성 강사', '전송', '전송 방식', '전송 시각', '도착 결과', '보낸 사람', '담당 강사'];
   const lines = [head.join(',')];
   for (const row of r.rows) {
     const d = row.data, s = row.s || {};
     const at = d.sentAt ? new Date(d.sentAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) : '';
-    lines.push([d.mode === 'exam' ? '시험대비' : '학습관리', d.examBook, d.progress === null || d.progress === undefined ? '' : d.progress + '%', row.date, s.name || d.studentName, s.school, s.grade, d.att, d.subj, d.unit, d.body, d.review, d.testName, d.score, d.max, T.hwText(d), d.next, d.mood, d.cmt, d.teacher,
+    lines.push([d.mode === 'exam' ? '시험대비' : '학습관리', T.booksText(d), row.date, s.name || d.studentName, s.school, s.grade, d.att, d.subj, d.unit, d.body, d.review, d.testName, d.score, d.max, T.hwText(d), d.next, d.mood, d.cmt, d.teacher,
       row.sent ? '완료' : '미전송', d.sendMethod === 'alimtalk' ? '알림톡' : d.sendMethod === 'phone' ? '휴대폰 문자' : d.sendMethod === 'manual' ? '직접' : '', at,
       DELIVERY_LABEL[d.delivery && d.delivery.state] || '', d.sentBy, ((s.teacherIds || []).map(id => (TEACHERS.get(id) || {}).name).filter(Boolean)).join('/')].map(cell).join(','));
   }
