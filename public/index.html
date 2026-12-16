@@ -92,7 +92,7 @@ h2{font-size:20px;margin:0;font-weight:800}
     <div class="tools">
       <button class="btn" id="bulkBtn">엑셀 명단 붙여넣기</button>
       <a class="btn" href="/api/export.csv">기록 엑셀 백업</a>
-      <button class="btn" id="setBtn">알림톡 문구 보기</button>
+      <button class="btn" id="setBtn">알림톡 설정</button>
       <label class="chk"><input type="checkbox" id="showAll">휴원·퇴원 포함</label>
     </div>
     <div id="mList" class="list"></div>
@@ -169,11 +169,13 @@ textarea{resize:vertical;line-height:1.5}
 .acts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .small{font-size:13px;color:var(--mute);margin:0;font-weight:400}
 pre.tpl{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:10px;font:14px/1.6 "Noto Sans KR",sans-serif;margin:0}
-#ovDlg,#ovLogin{align-items:center}
+#ovDlg,#ovLogin,#ovSetup{align-items:center}
+#ovSetup{background:var(--brand);overflow-y:auto}
 .dlg{max-width:420px;border-radius:20px;margin:16px}
 .dlg .shb{padding-bottom:18px}
 .dlg p{margin:0;color:var(--mute)}
 #ovLogin{background:var(--brand)}
+#ovSetup .sh{max-height:none}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(86px + env(safe-area-inset-bottom));z-index:50;background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:12px;font-size:14px;width:max-content;max-width:min(92vw,520px);box-shadow:0 8px 24px rgb(0 0 0/.25)}
 </style>
 
@@ -234,11 +236,35 @@ pre.tpl{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:1
 </div></div>
 
 <div class="ov" id="ovSet" hidden><div class="sh">
-  <div class="shh"><h3>알림톡 문구</h3><button class="x" data-close aria-label="닫기">×</button></div>
-  <div class="shb">
-    <p class="small" id="setInfo"></p>
+  <div class="shh"><h3>알림톡 설정</h3><button class="x" data-close aria-label="닫기">×</button></div>
+  <form class="shb" id="setF" autocomplete="off">
+    <p class="who" id="setInfo"></p>
+    <p class="small" id="setIp"></p>
+    <label>솔라피 API Key<input id="cKey" autocomplete="off" spellcheck="false"></label>
+    <label>솔라피 API Secret<input id="cSecret" type="password" autocomplete="new-password" spellcheck="false"></label>
+    <label>발신번호 (문자 대체 발송용, 비우면 대체 발송 안 함)<input id="cSender" inputmode="numeric" placeholder="예: 0621234567"></label>
+    <div class="row2"><label>채널 pfId<input id="cPf" spellcheck="false"></label><label>템플릿 ID<input id="cTpl" spellcheck="false"></label></div>
+    <label>새 접속 코드 (바꿀 때만)<input id="cPw" type="password" autocomplete="new-password" placeholder="6자 이상"></label>
+    <div class="foot"><button type="submit" class="btn pri big">저장</button></div>
+    <p class="small">승인된 알림톡 문구 (앱이 이 문구 그대로 보냅니다)</p>
     <pre class="tpl" id="setTpl"></pre>
-  </div>
+  </form>
+</div></div>
+
+<div class="ov" id="ovSetup" hidden><div class="sh dlg" style="max-width:480px">
+  <form class="shb" id="setupF" autocomplete="off">
+    <h3 style="margin:0;font-size:24px;font-weight:900">META 시험공부 처음 설정</h3>
+    <p>한 번만 하면 됩니다. 솔라피 값은 나중에 ‘학생 관리 → 알림톡 설정’에서 바꿀 수 있습니다.</p>
+    <label>설정 코드<input id="uToken" spellcheck="false" required></label>
+    <label>접속 코드 정하기 (선생님들이 앱에 들어올 때 씀)<input id="uPw" type="password" autocomplete="new-password" placeholder="6자 이상" required></label>
+    <label>접속 코드 한 번 더<input id="uPw2" type="password" autocomplete="new-password" required></label>
+    <label>솔라피 API Key<input id="uKey" spellcheck="false"></label>
+    <label>솔라피 API Secret<input id="uSecret" type="password" autocomplete="new-password" spellcheck="false"></label>
+    <label>발신번호 (문자 대체 발송용)<input id="uSender" inputmode="numeric" placeholder="예: 0621234567"></label>
+    <p class="small" id="uIp"></p>
+    <p class="err" id="uErr"></p>
+    <button class="btn pri big" type="submit">설정 완료</button>
+  </form>
 </div></div>
 
 <div class="ov" id="ovMsg" hidden><div class="sh">
@@ -570,10 +596,33 @@ $('#bkGo').addEventListener('click',async()=>{
   catch(e){fail(e)}finally{b.disabled=false}
 });
 
-/* template view */
-$('#setBtn').addEventListener('click',()=>{
-  $('#setInfo').textContent=cfg.alimtalk?'알림톡이 켜져 있습니다. 아래 문구가 카카오 심사를 받은 그대로 발송되며, #{ } 자리에 기록 내용이 들어갑니다.'+(cfg.smsFallback?' 알림톡을 못 받는 학부모님께는 문자로 대신 갑니다.':''):'알림톡 설정 전입니다. 이 문구를 카카오 템플릿으로 심사받은 뒤 서버에 설정하면 ‘카톡 보내기’가 켜집니다.';
-  $('#setTpl').textContent=cfg.template||T.TEMPLATE;open('ovSet');
+/* settings */
+async function openSettings(){
+  $('#setTpl').textContent=cfg.template||T.TEMPLATE;
+  try{
+    const c=await api('/api/settings');
+    $('#setInfo').textContent=c.alimtalk?'알림톡이 켜져 있습니다.'+(c.sender?' 카톡을 못 받으면 문자로 대신 갑니다.':' 문자 대체 발송은 꺼져 있습니다.'):'알림톡이 아직 꺼져 있습니다. 아래 값을 채우면 켜집니다.';
+    $('#setIp').textContent=c.serverIp?`이 서버의 IP: ${c.serverIp} — 솔라피 API Key의 허용 IP에 이 주소를 넣어 주세요.`:'';
+    $('#cKey').value='';$('#cKey').placeholder=c.keyTail?`등록됨 (…${c.keyTail}) · 바꿀 때만 입력`:'솔라피 API Key';
+    $('#cSecret').value='';$('#cSecret').placeholder=c.hasSecret?'등록됨 · 바꿀 때만 입력':'솔라피 API Secret';
+    $('#cSender').value=c.sender||'';$('#cPf').value=c.pfId||'';$('#cTpl').value=c.templateId||'';$('#cPw').value='';
+    open('ovSet');
+  }catch(e){fail(e)}
+}
+$('#setBtn').addEventListener('click',openSettings);
+$('#setF').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const body={key:$('#cKey').value.trim(),secret:$('#cSecret').value.trim(),sender:$('#cSender').value.replace(/\D/g,''),pfId:$('#cPf').value.trim(),templateId:$('#cTpl').value.trim(),newPassword:$('#cPw').value};
+  try{const j=await api('/api/settings',{method:'PUT',body});close('ovSet');toast(j.alimtalk?'저장했습니다. 알림톡이 켜져 있습니다.':'저장했습니다. 알림톡은 아직 꺼져 있습니다.');refresh()}catch(er){fail(er)}
+});
+
+/* first-time setup */
+$('#setupF').addEventListener('submit',async e=>{
+  e.preventDefault();$('#uErr').textContent='';
+  if($('#uPw').value!==$('#uPw2').value)return $('#uErr').textContent='접속 코드 두 칸이 서로 다릅니다.';
+  const body={token:$('#uToken').value.trim(),password:$('#uPw').value,key:$('#uKey').value.trim(),secret:$('#uSecret').value.trim(),sender:$('#uSender').value.replace(/\D/g,'')};
+  try{const j=await api('/api/setup',{method:'POST',body});close('ovSetup');history.replaceState(null,'',location.pathname+location.hash);toast(j.alimtalk?'설정 완료! 알림톡이 켜졌습니다.':'설정 완료! 알림톡 값은 나중에 넣어도 됩니다.');refresh()}
+  catch(er){$('#uErr').textContent=er.message}
 });
 
 /* delegated actions */
@@ -591,7 +640,16 @@ document.addEventListener('click',e=>{
   }
 });
 
-refresh();
+(async()=>{
+  try{
+    const st=await api('/api/setup/status');
+    if(!st.configured){
+      $('#uToken').value=new URLSearchParams(location.search).get('setup')||'';
+      open('ovSetup');return;
+    }
+  }catch(e){}
+  refresh();
+})();
 }
 </script>
 </body>

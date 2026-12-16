@@ -37,34 +37,31 @@
 
 6. **API 키 발급**: 솔라피 콘솔 → 개발/연동 → API Key 관리 → 새 API Key 생성 → API Key와 API Secret 복사
 
-## 2. Railway에 올리기
+## 2. 한국 서버(AWS Lightsail 서울)에 올리기
 
-1. 이 폴더를 GitHub 비공개 저장소로 올립니다.
-2. Railway → New Project → Deploy from GitHub repo → 저장소 선택
-3. 같은 프로젝트에서 **+ New → Database → PostgreSQL** 추가
-4. 앱 서비스의 **Variables**에 아래를 넣습니다 (`.env.example` 참고)
+솔라피는 2026-12-14 이후 발급한 API Key로 **국외 IP에서 문자·문자 대체발송을 막습니다.** 그래서 서버는 한국(서울)에 두고, 고정 IP를 붙여 그 IP를 솔라피 API Key의 허용 IP로 등록합니다.
 
-| 변수 | 값 |
-|---|---|
-| `DATABASE_URL` | `${{Postgres.DATABASE_URL}}` (Railway 참조 변수) |
-| `APP_PASSWORD` | 선생님들이 들어올 때 쓸 접속 코드 (6자 이상) |
-| `SESSION_SECRET` | 아무 긴 무작위 문자열 |
-| `SOLAPI_API_KEY` | 솔라피 API Key |
-| `SOLAPI_API_SECRET` | 솔라피 API Secret |
-| `SOLAPI_PFID` | 카카오 채널 pfId (KA01PF…) |
-| `SOLAPI_TEMPLATE_ID` | 승인된 템플릿 ID (KA01TP…) |
-| `SOLAPI_SENDER` | 등록한 발신번호 (문자 대체 발송용, 비우면 대체 발송 안 함) |
+1. Lightsail 콘솔 → 인스턴스 생성
+   - 리전: **서울 (ap-northeast-2)**
+   - 플랫폼: Linux/Unix, 블루프린트: OS 전용 → **Ubuntu 24.04 LTS**
+   - **시작 스크립트 추가**: `deploy/lightsail-launch.sh` 내용을 통째로 붙여넣고, 맨 위 `SETUP_TOKEN` 값을 임의의 긴 문자열로 바꿉니다.
+   - 플랜: 메모리 1GB 이상
+2. 네트워킹 → **고정 IP 생성** → 이 인스턴스에 연결
+3. 인스턴스 → 네트워킹 → IPv4 방화벽에 **HTTPS(443)** 추가
+4. 인스턴스를 한 번 **재부팅** (고정 IP 기준으로 HTTPS 주소가 다시 맞춰집니다)
+5. 앱 주소: `https://<고정IP를 -로 이은 것>.sslip.io` (예: 3.38.10.20 → `https://3-38-10-20.sslip.io`)
+6. 처음 열 때 `?setup=<SETUP_TOKEN>`을 붙여 열면 **처음 설정** 화면이 나옵니다. 접속 코드와 솔라피 API Key·Secret·발신번호를 넣으면 끝입니다.
+7. 솔라피 API Key를 만들 때 **허용 IP = 위 고정 IP**, 발송 권한은 **문자(SMS·LMS·MMS) + 알림톡**, 메시지·카카오 조회 권한을 켭니다.
 
-5. **Settings → Networking → Generate Domain**으로 주소를 만듭니다.
-6. 주소로 들어가 접속 코드를 넣으면 시작됩니다.
+설치 스크립트가 해 주는 일: Node 20·PostgreSQL·Caddy(HTTPS 자동) 설치, 앱 서비스 등록, **GitHub에 새 버전이 올라오면 5분 안에 자동 반영**, 매일 새벽 3시 30분 DB 백업(`/var/backups/meta`, 30일 보관). 설치 기록은 `/var/log/meta-setup.log`.
 
-솔라피 값 4개(KEY·SECRET·PFID·TEMPLATE_ID)가 없으면 알림톡은 꺼진 채로 돌아갑니다. 그동안은 문구 복사 방식으로 쓰고, 템플릿이 승인되면 변수만 넣으면 ‘카톡 보내기’가 켜집니다.
+솔라피 값·접속 코드는 나중에 앱의 **학생 관리 → 알림톡 설정**에서 바꿀 수 있습니다. 서버 IP도 그 화면에 나옵니다.
 
 ## 3. 쓰는 법
 
 - **학습 기록**: 학생 검색(이름·초성·학교) → 오늘 학습 기록하기 → 저장 → 카톡 보내기
 - **전송 대기**: 아직 안 보낸 기록 모음. ‘모두 보내기’로 한꺼번에 발송
-- **학생 관리**: 학생 추가·수정, 엑셀 명단 붙여넣기, 기록 엑셀 백업(CSV)
+- **학생 관리**: 학생 추가·수정, 엑셀 명단 붙여넣기, 기록 엑셀 백업(CSV), 알림톡 설정
 - 이미 보낸 기록은 ‘다시 보내기’를 눌러야만 다시 갑니다(중복 발송 방지).
 - 발송에 실패하면 카드에 사유가 빨간 글씨로 나옵니다.
 - **도착 결과**: 보낸 뒤 1~2분 안에 카드 표시가 바뀝니다.
@@ -78,5 +75,6 @@
 
 ```
 npm install
-DATABASE_URL=postgres://... APP_PASSWORD=test1234 npm start
+DATABASE_URL=postgres://... SETUP_TOKEN=아무거나 npm start
+# 브라우저에서 http://localhost:3000/?setup=아무거나
 ```

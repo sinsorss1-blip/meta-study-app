@@ -12,19 +12,60 @@ const env = process.env;
 const PORT = Number(env.PORT) || 3000;
 
 if (!env.DATABASE_URL) { console.error('DATABASE_URL 환경변수가 없습니다.'); process.exit(1); }
-if (!env.APP_PASSWORD || env.APP_PASSWORD.length < 6) { console.error('APP_PASSWORD(6자 이상) 환경변수를 설정해 주세요.'); process.exit(1); }
 
 const pool = new Pool({ connectionString: env.DATABASE_URL, ssl: env.PGSSL === '1' ? { rejectUnauthorized: false } : undefined });
 const q = (sql, params) => pool.query(sql, params);
 
-/* ---------- 알림톡 설정 ---------- */
-const SOL = {
-  key: env.SOLAPI_API_KEY, secret: env.SOLAPI_API_SECRET,
-  pfId: env.SOLAPI_PFID, tpl: env.SOLAPI_TEMPLATE_ID,
-  from: (env.SOLAPI_SENDER || '').replace(/\D/g, '')
-};
-const ALIM_ON = !!(SOL.key && SOL.secret && SOL.pfId && SOL.tpl);
-const sms = ALIM_ON ? new SolapiMessageService(SOL.key, SOL.secret) : null;
+/* ---------- 설정 (앱의 '처음 설정' 화면에서 저장, 환경변수가 있으면 그 값이 우선) ---------- */
+const S = {}; // settings 테이블 캐시
+async function loadSettings() {
+  const r = await q('select key, value from settings');
+  for (const row of r.rows) S[row.key] = row.value;
+  if (!S.sessionSecret) await saveSetting('sessionSecret', crypto.randomBytes(32).toString('hex'));
+  applySolapi();
+}
+async function saveSetting(key, value) {
+  await q('insert into settings(key, value) values($1, $2::jsonb) on conflict (key) do update set value = excluded.value, updated_at = now()', [key, JSON.stringify(value)]);
+  S[key] = value;
+}
+
+const SOL = {};
+let ALIM_ON = false;
+let sms = null;
+function applySolapi() {
+  SOL.key = env.SOLAPI_API_KEY || S.solapiKey || '';
+  SOL.secret = env.SOLAPI_API_SECRET || S.solapiSecret || '';
+  SOL.pfId = env.SOLAPI_PFID || S.solapiPfId || env.DEFAULT_SOLAPI_PFID || '';
+  SOL.tpl = env.SOLAPI_TEMPLATE_ID || S.solapiTemplateId || env.DEFAULT_SOLAPI_TEMPLATE_ID || '';
+  SOL.from = String(env.SOLAPI_SENDER || S.solapiSender || '').replace(/\D/g, '');
+  ALIM_ON = !!(SOL.key && SOL.secret && SOL.pfId && SOL.tpl);
+  sms = ALIM_ON ? new SolapiMessageService(SOL.key, SOL.secret) : null;
+}
+
+/* 접속 코드: 환경변수 APP_PASSWORD 또는 설정 화면에서 만든 값(해시로 저장) */
+const isConfigured = () => !!(env.APP_PASSWORD || S.appPassword);
+function hashPassword(pw) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  return { salt, hash: crypto.scryptSync(pw, salt, 32).toString('hex') };
+}
+function checkPassword(pw) {
+  pw = String(pw || '');
+  if (env.APP_PASSWORD) {
+    const a = crypto.createHash('sha256').update(pw).digest(), b = crypto.createHash('sha256').update(env.APP_PASSWORD).digest();
+    return crypto.timingSafeEqual(a, b);
+  }
+  if (!S.appPassword) return false;
+  const a = crypto.scryptSync(pw, S.appPassword.salt, 32), b = Buffer.from(S.appPassword.hash, 'hex');
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+let SERVER_IP = '';
+async function detectServerIp() {
+  try {
+    const r = await fetch('https://checkip.amazonaws.com', { signal: AbortSignal.timeout(5000) });
+    SERVER_IP = (await r.text()).trim();
+  } catch (e) { SERVER_IP = ''; }
+}
 
 /* ---------- DB ---------- */
 async function migrate() {
@@ -38,6 +79,7 @@ async function migrate() {
   await q('create index if not exists records_student on records(student_id)');
   await q('create index if not exists records_unsent on records(sent) where not sent');
   await q('create index if not exists records_date on records(date)');
+  await q('create table if not exists settings(key text primary key, value jsonb not null, updated_at timestamptz not null default now())');
 }
 
 const newId = () => crypto.randomBytes(10).toString('hex');
@@ -72,10 +114,9 @@ async function patchRecord(id, patch, sent) {
 }
 
 /* ---------- 로그인 ---------- */
-const SECRET = env.SESSION_SECRET || crypto.createHash('sha256').update('meta:' + env.APP_PASSWORD).digest('hex');
 const COOKIE = 'meta_s';
 const DAYS = 180;
-const hmac = v => crypto.createHmac('sha256', SECRET).update(v).digest('hex');
+const hmac = v => crypto.createHmac('sha256', env.SESSION_SECRET || S.sessionSecret).update(v).digest('hex');
 const makeToken = () => { const exp = String(Date.now() + DAYS * 864e5); return exp + '.' + hmac(exp); };
 function validToken(t) {
   if (!t) return false;
@@ -178,20 +219,68 @@ app.post('/api/login', (req, res) => {
   const ip = req.ip, now = Date.now();
   const t = tries.get(ip) || { n: 0, until: 0 };
   if (t.until > now) return res.status(429).json({ error: '시도가 너무 많습니다. 15분 뒤에 다시 해 주세요.' });
-  const a = crypto.createHash('sha256').update(String(req.body && req.body.password || '')).digest();
-  const b = crypto.createHash('sha256').update(env.APP_PASSWORD).digest();
-  if (!crypto.timingSafeEqual(a, b)) {
+  if (!isConfigured()) return res.status(409).json({ error: '아직 처음 설정이 끝나지 않았습니다.' });
+  if (!checkPassword(req.body && req.body.password)) {
     t.n += 1; if (t.n >= 10) { t.n = 0; t.until = now + 15 * 60e3; } tries.set(ip, t);
     return res.status(401).json({ error: '접속 코드가 맞지 않습니다.' });
   }
   tries.delete(ip);
-  const secure = req.secure ? '; Secure' : '';
-  res.set('Set-Cookie', `${COOKIE}=${encodeURIComponent(makeToken())}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${DAYS * 86400}${secure}`);
+  setSession(req, res);
   res.json({ ok: true });
 });
+function setSession(req, res) {
+  const secure = req.secure ? '; Secure' : '';
+  res.set('Set-Cookie', `${COOKIE}=${encodeURIComponent(makeToken())}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${DAYS * 86400}${secure}`);
+}
+
+/* ---------- 처음 설정 ---------- */
+app.get('/api/setup/status', (req, res) => res.json({ configured: isConfigured() }));
+app.post('/api/setup', wrap(async (req, res) => {
+  if (isConfigured()) return res.status(409).json({ error: '이미 설정이 끝났습니다. 접속 코드로 들어와 주세요.' });
+  const b = req.body || {};
+  const token = String(b.token || '');
+  const ok = env.SETUP_TOKEN && token.length === env.SETUP_TOKEN.length && crypto.timingSafeEqual(Buffer.from(token), Buffer.from(env.SETUP_TOKEN));
+  if (!ok) return res.status(403).json({ error: '설정 코드가 맞지 않습니다. 받은 주소 그대로 열어 주세요.' });
+  const pw = String(b.password || '');
+  if (pw.length < 6) return res.status(400).json({ error: '접속 코드는 6자 이상으로 정해 주세요.' });
+  await saveSolapiFields(b);
+  await saveSetting('appPassword', hashPassword(pw));
+  setSession(req, res);
+  res.json({ ok: true, alimtalk: ALIM_ON });
+}));
+async function saveSolapiFields(b) {
+  const map = { solapiKey: 'key', solapiSecret: 'secret', solapiPfId: 'pfId', solapiTemplateId: 'templateId', solapiSender: 'sender' };
+  for (const [k, f] of Object.entries(map)) {
+    if (b[f] === undefined) continue;
+    const v = str(b[f], 200);
+    if (v || f === 'sender') await saveSetting(k, v); // 빈칸이면 기존 값 유지 (발신번호는 비우기 가능)
+  }
+  applySolapi();
+}
 app.post('/api/logout', (req, res) => { res.set('Set-Cookie', `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`); res.json({ ok: true }); });
 
 app.use('/api', (req, res, next) => validToken(readCookie(req, COOKIE)) ? next() : res.status(401).json({ error: '로그인이 필요합니다.' }));
+
+app.get('/api/settings', (req, res) => {
+  res.json({
+    alimtalk: ALIM_ON, serverIp: SERVER_IP,
+    pfId: SOL.pfId, templateId: SOL.tpl, sender: SOL.from,
+    keyTail: SOL.key ? SOL.key.slice(-4) : '', hasSecret: !!SOL.secret,
+    fromEnv: !!(env.SOLAPI_API_KEY || env.SOLAPI_API_SECRET)
+  });
+});
+app.put('/api/settings', wrap(async (req, res) => {
+  const b = req.body || {};
+  await saveSolapiFields(b);
+  if (b.newPassword !== undefined && b.newPassword !== '') {
+    if (env.APP_PASSWORD) return res.status(400).json({ error: '접속 코드가 서버 설정 파일에 들어 있어 여기서 바꿀 수 없습니다.' });
+    if (String(b.newPassword).length < 6) return res.status(400).json({ error: '접속 코드는 6자 이상으로 정해 주세요.' });
+    await saveSetting('appPassword', hashPassword(String(b.newPassword)));
+    await saveSetting('sessionSecret', crypto.randomBytes(32).toString('hex')); // 다른 기기는 다시 로그인
+    setSession(req, res);
+  }
+  res.json({ ok: true, alimtalk: ALIM_ON });
+}));
 
 app.get('/api/bootstrap', wrap(async (req, res) => {
   const [s, last, p] = await Promise.all([
@@ -311,7 +400,8 @@ app.get('/api/export.csv', wrap(async (req, res) => {
 
 app.use(express.static(path.join(__dirname, 'public'), { maxAge: '1h', setHeaders: (res, p) => { if (p.endsWith('.html')) res.set('Cache-Control', 'no-cache'); } }));
 
-migrate().then(() => {
-  app.listen(PORT, () => console.log(`META 시험공부 서버 실행 중: ${PORT} (알림톡 ${ALIM_ON ? '켜짐' : '꺼짐'})`));
-  if (ALIM_ON) { setInterval(pollDeliveries, Number(env.DELIVERY_POLL_MS) || 60e3); setTimeout(pollDeliveries, 5e3); }
+migrate().then(loadSettings).then(() => {
+  detectServerIp();
+  app.listen(PORT, () => console.log(`META 시험공부 서버 실행 중: ${PORT} (알림톡 ${ALIM_ON ? '켜짐' : '꺼짐'}, 처음 설정 ${isConfigured() ? '완료' : '대기'})`));
+  setInterval(pollDeliveries, Number(env.DELIVERY_POLL_MS) || 60e3); setTimeout(pollDeliveries, 5e3);
 }).catch(e => { console.error('DB 준비 실패:', e); process.exit(1); });
