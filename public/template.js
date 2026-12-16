@@ -60,8 +60,8 @@
         return {
           '학부모': '학부모님', '이름': name(r, s), '날짜': fmtDate(r.date),
           '출결': r.att || '-',
-          '진도': [r.mode === 'exam' ? T(r.examSubject) : r.subj, r.unit].filter(Boolean).join(' / ') || '-',
-          '학습내용': [r.mode === 'exam' && r.examRange && `시험범위: ${r.examRange}`, r.mode === 'exam' && has(r.progress) && `범위 진도: ${r.progress}% 완료`, T(r.body)].filter(Boolean).join('\n') || '-',
+          '진도': [r.mode === 'exam' ? '시험대비' : r.subj, r.unit].filter(Boolean).join(' / ') || '-',
+          '학습내용': [r.mode === 'exam' && has(r.progress) && `시험대비 교재${r.examBook ? ' ' + T(r.examBook) : ''} ${r.progress}% 진행`, T(r.body)].filter(Boolean).join('\n') || '-',
           '테스트': scoreText(r) || '-', '과제': hw || '-', '태도': r.mood || '-', '코멘트': T(r.cmt) || '-'
         };
       }
@@ -103,12 +103,10 @@
         '#{이름} 학생의 #{날짜} 시험대비 현황을 안내드립니다.',
         '',
         '■ 담당: #{담당}',
-        '■ 대상 시험: #{시험}',
-        '■ 범위 진도: #{범위진도}',
         '■ 출결: #{출결}',
         '■ 오늘 학습: #{학습내용}',
         '■ 테스트: #{테스트}',
-        '■ 과제 수행률: #{과제율}',
+        '■ 시험대비 교재 진행률: #{교재진행}',
         '■ 다음 과제: #{다음과제}',
         '■ 코멘트: #{코멘트}',
         '',
@@ -116,12 +114,11 @@
       ].join('\n'),
       fit: ['학습내용', '코멘트', '다음과제'],
       build(r, s) {
-        const pr = [T(r.examRange), has(r.progress) && `${r.progress}% 완료`].filter(Boolean).join(' · ');
+        const bk = [T(r.examBook), has(r.progress) && `${r.progress}%`].filter(Boolean).join(' ');
         return {
           '이름': name(r, s), '날짜': fmtDate(r.date), '담당': T(r.teacher) || '-',
-          '시험': examText(r, s) || '-', '범위진도': pr || '-',
           '출결': r.att || '-', '학습내용': T(r.body) || '-', '테스트': scoreText(r) || '-',
-          '과제율': hwText(r) || '-', '다음과제': T(r.next) || '-', '코멘트': T(r.cmt) || '-'
+          '교재진행': has(r.progress) ? bk : '-', '다음과제': T(r.next) || '-', '코멘트': T(r.cmt) || '-'
         };
       }
     }
