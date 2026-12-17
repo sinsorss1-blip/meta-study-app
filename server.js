@@ -82,7 +82,11 @@ function findTeacherByCode(code) {
 const teacherList = () => [...TEACHERS.values()].map(t => ({ id: t.id, name: t.name, title: t.title, active: t.active }));
 const TITLES = ['강사', '조교'];
 const display = t => `${t.name} ${t.title}`;
-const adminName = () => S.adminName || '원장';
+const adminName = () => S.adminName || '민지홍 원장';
+/* 원장도 수업 담당이 될 수 있음: 담당 id 'admin' */
+const ADMIN_ID = 'admin';
+const isAdminName = n => { const k = String(n || '').replace(/\s/g, ''); const a = adminName().replace(/\s/g, '');
+  return ['원장', '원장님', '민지홍', '민지홍원장', '민지홍원장님', a, a.replace(/원장님?$/, '')].includes(k); };
 
 let SERVER_IP = '';
 async function detectServerIp() {
@@ -126,7 +130,7 @@ function cleanStudent(b) {
   for (const f of ['examName', 'examSubject', 'examRange', 'examBook']) d[f] = str(b[f], 200);
   d.examBooks = Array.isArray(b.examBooks) ? b.examBooks.map(x => str(x, 100)).filter(Boolean).slice(0, 12) : (d.examBook ? [d.examBook] : []);
   d.examDate = DATE_RE.test(b.examDate) ? b.examDate : '';
-  d.teacherIds = Array.isArray(b.teacherIds) ? [...new Set(b.teacherIds.map(String))].filter(id => TEACHERS.has(id)) : [];
+  d.teacherIds = Array.isArray(b.teacherIds) ? [...new Set(b.teacherIds.map(String))].filter(id => id === ADMIN_ID || TEACHERS.has(id)) : [];
   return d;
 }
 function cleanRecord(b) {
@@ -196,7 +200,7 @@ function tplFor(mode) {
    여러 과목을 듣는 학생은 기록을 쓴 사람이 그 학생의 담당 강사면 그 강사 한 명만 */
 const classesOf = T.classesOf;
 function leadFrom(stu, studyTwin, writerId) {
-  const pick = s => ((s && s.teacherIds) || []).map(id => TEACHERS.get(id)).filter(t => t && t.title !== '조교').map(t => t.name);
+  const pick = s => ((s && s.teacherIds) || []).map(id => id === ADMIN_ID ? { name: adminName(), title: '원장' } : TEACHERS.get(id)).filter(t => t && t.title !== '조교').map(t => t.name);
   const w = writerId && TEACHERS.get(writerId);
   if (w && w.title !== '조교' && [stu, studyTwin].some(x => x && (x.teacherIds || []).includes(writerId))) return w.name;
   let n = pick(stu);
@@ -479,6 +483,7 @@ app.post('/api/students', wrap(async (req, res) => {
 /* ---------- 수업(반) 정보: 요일·시간·수업명·담당 강사 ---------- */
 const teacherByName = n => {
   const all = [...TEACHERS.values()], raw = String(n).trim(), cut = x => x.replace(/\s*(선생님|강사|조교|T)$/, '').trim();
+  if (isAdminName(raw)) return { id: ADMIN_ID, name: adminName(), title: '원장' };
   return all.find(t => t.name === raw) || all.find(t => `${t.name} ${t.title}` === raw || cut(t.name) === cut(raw));
 };
 const allClasses = async () => (await q('select id, data from classes')).rows.map(r => ({ id: r.id, ...r.data }));
@@ -509,6 +514,11 @@ app.post('/api/classes/bulk', adminOnly, wrap(async (req, res) => {
     else { const id = newId(); await q('insert into classes(id,data) values($1,$2)', [id, d]); classes.push({ id, ...d }); added++; await syncClassTeachers(name, [], d.teacherIds); }
   }
   res.json({ added, updated, unknown: [...unknown] });
+}));
+app.post('/api/classes/delete', adminOnly, wrap(async (req, res) => {
+  const ids = Array.isArray(req.body && req.body.ids) ? req.body.ids.map(String).slice(0, 1000) : [];
+  const r = ids.length ? await q('delete from classes where id = any($1::text[])', [ids]) : { rowCount: 0 };
+  res.json({ deleted: r.rowCount });
 }));
 app.delete('/api/classes/:id', adminOnly, wrap(async (req, res) => {
   await q('delete from classes where id=$1', [req.params.id]); res.json({ ok: true });
@@ -572,6 +582,11 @@ app.put('/api/students/:id', wrap(async (req, res) => {
   const r = await q('update students set data=$2, updated_at=now() where id=$1 returning *', [req.params.id, d]);
   if (!r.rows[0]) return res.status(404).json({ error: '학생을 찾을 수 없습니다.' });
   res.json(stuRow(r.rows[0]));
+}));
+app.post('/api/students/delete', adminOnly, wrap(async (req, res) => {
+  const ids = Array.isArray(req.body && req.body.ids) ? req.body.ids.map(String).slice(0, 2000) : [];
+  const r = ids.length ? await q('delete from students where id = any($1::text[])', [ids]) : { rowCount: 0 };
+  res.json({ deleted: r.rowCount });
 }));
 app.delete('/api/students/:id', adminOnly, wrap(async (req, res) => { await q('delete from students where id=$1', [req.params.id]); res.json({ ok: true }); }));
 

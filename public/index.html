@@ -145,6 +145,11 @@ h2{font-size:20px;margin:0;font-weight:800}
       <button class="btn" id="setBtn">알림톡 설정</button>
       <label class="chk"><input type="checkbox" id="showAll">휴원·퇴원 포함</label>
       <select id="tFilter" aria-label="담당 강사별 보기" style="width:auto;min-height:44px"></select>
+      <button class="btn" id="selBtn">여러 명 선택</button>
+    </div>
+    <div id="selBar" hidden style="position:sticky;top:0;z-index:5;display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 12px;margin-bottom:10px;border-radius:14px;background:var(--card);border:1px solid var(--line);box-shadow:0 2px 8px rgba(0,0,0,.08)">
+      <label class="chk" style="margin:0"><input type="checkbox" id="selAll">모두</label><b id="selN" style="flex:1">0명 선택</b>
+      <button class="btn" id="selDel" style="background:var(--hot);color:#fff;border-color:var(--hot)">선택 삭제</button><button class="btn" id="selCancel">취소</button>
     </div>
     <div id="mList" class="list"></div>
     <p class="note" id="rosterNote" style="margin:0 0 12px"></p>
@@ -331,6 +336,7 @@ pre.tpl{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:1
     <p class="small" id="ciInfo"></p>
     <button class="btn pri big" id="ciGo">수업 정보 저장</button>
     <div class="vh" style="margin:14px 0 0"><h3 style="margin:0;font-size:17px">등록된 수업</h3><span class="small" id="ciCnt"></span></div>
+    <div style="display:flex;gap:8px;align-items:center"><label class="chk" style="margin:0;flex:1"><input type="checkbox" id="ciAll">모두 선택</label><button class="btn" id="ciDel" style="background:var(--hot);color:#fff;border-color:var(--hot)">선택 삭제</button></div>
     <div class="list" id="ciList"></div>
   </div>
 </div></div>
@@ -516,7 +522,7 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 const isAdm=()=>me.role==='admin';
 function renderMe(){
   $('#meLine').innerHTML=isAdm()?`<b>${esc(me.name)}</b> (전체 관리)`:`<b>${esc(me.name)}</b> · 담당 학생만 보입니다`;
-  for(const id of ['#tBtn','#ciBtn','#setBtn','#expBtn','#tFilter','#lTeacher'])$(id).hidden=!isAdm();
+  for(const id of ['#tBtn','#ciBtn','#setBtn','#expBtn','#tFilter','#lTeacher','#selBtn'])$(id).hidden=!isAdm();
   const rn=mode==='exam'?'시험대비':'학습관리';
   $('#manageTitle').textContent=(isAdm()?'학생 관리':'내 학생 관리')+' · '+rn+' 명단';
   $('#copyBtn').hidden=mode!=='exam';
@@ -524,8 +530,8 @@ function renderMe(){
   if(!isAdm())$('#mTip').textContent='여기서 추가한 학생은 자동으로 선생님 담당이 됩니다. 그만둔 학생은 상태를 ‘퇴원’으로 바꿔 주세요. 학생 삭제와 담당 변경은 원장님이 합니다.';
   const tf=$('#tFilter');const v=tFilter;
   tf.hidden=!isAdm()||!teachers.length;
-  const lt=$('#lTeacher');const lv=lt.value;lt.innerHTML='<option value="">담당: 전체</option>'+teachers.map(t=>`<option value="${esc(t.id)}">${esc(tLabel(t))}</option>`).join('');lt.value=[...lt.options].some(o=>o.value===lv)?lv:'';
-  tf.innerHTML='<option value="">담당: 전체</option><option value="-">담당 없음</option>'+teachers.map(t=>`<option value="${esc(t.id)}">${esc(tLabel(t))}${t.active?'':' (중지)'}</option>`).join('');
+  const lt=$('#lTeacher');const lv=lt.value;lt.innerHTML='<option value="">담당: 전체</option><option value="admin">원장 담당</option>'+teachers.map(t=>`<option value="${esc(t.id)}">${esc(tLabel(t))}</option>`).join('');lt.value=[...lt.options].some(o=>o.value===lv)?lv:'';
+  tf.innerHTML='<option value="">담당: 전체</option><option value="-">담당 없음</option><option value="admin">원장 담당</option>'+teachers.map(t=>`<option value="${esc(t.id)}">${esc(tLabel(t))}${t.active?'':' (중지)'}</option>`).join('');
   tf.value=[...tf.options].some(o=>o.value===v)?v:'';
 }
 function applyMode(){
@@ -553,7 +559,11 @@ const clsWhen=n=>{const p=T.parseClass(n),c=classes.find(x=>x.name===n)||{};retu
 const isActive=s=>(s.status||'재원')==='재원';
 const byName=(a,b)=>(a.name||'').localeCompare(b.name||'','ko');
 const match=(s,q)=>{if(!q)return true;q=q.replace(/\s/g,'');const n=(s.name||'').replace(/\s/g,'');if(/^[ㄱ-ㅎ]+$/.test(q))return cho(n).includes(q);return n.includes(q)||(s.school||'').includes(q)||(s.cls||'').includes(q)};
-const tNames=s=>(s.teacherIds||[]).map(id=>teachers.find(t=>t.id===id)).filter(Boolean).map(tLabel);
+const ADMIN_T=()=>({id:'admin',name:isAdm()?me.name.replace(/\s*원장$/,''):'원장',title:'원장',active:true});
+const tById=id=>id==='admin'?ADMIN_T():teachers.find(t=>t.id===id);
+const tNames=s=>(s.teacherIds||[]).map(tById).filter(Boolean).map(tLabel);
+let selMode=false;const selSet=new Set();
+const selItem=s=>`<label class="item" style="flex-direction:row;font-weight:400;color:var(--ink)"><input type="checkbox" data-sel="${esc(s.id)}"${selSet.has(s.id)?' checked':''} style="width:22px;height:22px;accent-color:var(--hot)"><span class="it"><b>${esc(s.name)}</b><small>${esc(stuLine(s)||'학교 정보 없음')}</small></span><span class="meta">${isActive(s)?'':`<em>${esc(s.status)}</em>`}</span></label>`;
 const item=(s,act)=>`<button class="item" data-act="${act}" data-id="${esc(s.id)}"><span class="av">${esc((s.name||'?')[0])}</span><span class="it"><b>${esc(s.name)}</b><small>${esc(stuLine(s)||'학교 정보 없음')}</small>${isAdm()&&teachers.length?`<small>${tNames(s).length?'담당 '+esc(tNames(s).join(', ')):'<em style="font-style:normal;color:var(--hot)">담당 없음</em>'}</small>`:''}</span><span class="meta">${isActive(s)?'':`<em>${esc(s.status)}</em>`}${s.lastRecordAt?`<span>${esc(fmtShort(s.lastRecordAt))} 기록</span>`:''}</span></button>`;
 const emptyStu=go=>!loaded?'<p class="empty">학생 목록을 불러오는 중…</p>':!isAdm()?'<div class="empty"><p>이 명단에 담당으로 지정된 학생이 없습니다.</p><p>원장님께 담당 학생 지정을 요청해 주세요.</p></div>':`<div class="empty"><p>${mode==='exam'?'시험대비':'학습관리'} 명단에 아직 학생이 없습니다.</p>${go?'<button class="btn pri" data-act="go-manage">학생 등록하러 가기</button>':`<p>‘학생 추가’나 ‘엑셀 명단 붙여넣기’${mode==='exam'?', ‘수업 명단에서 가져오기’':''}로 시작하세요.</p>`}</div>`;
 function renderStudents(){
@@ -564,13 +574,13 @@ function renderStudents(){
   $('#sCount').textContent=q?`${list.length}명`:'';
   $('#sList').innerHTML=list.length?list.map(s=>item(s,'stu')).join(''):(students.length?`<p class="empty">“${esc(q)}”에 맞는 학생이 없습니다.</p>`:emptyStu(true));
   const ml=($('#showAll').checked?students.slice():act).filter(s=>!tFilter||(tFilter==='-'?!(s.teacherIds||[]).length:(s.teacherIds||[]).includes(tFilter))).sort(byName);
-  $('#mList').innerHTML=ml.length?ml.map(s=>item(s,'sedit')).join(''):(students.length?'<p class="empty">재원 학생이 없습니다.</p>':emptyStu(false));
+  $('#mList').innerHTML=ml.length?ml.map(s=>selMode?selItem(s):item(s,'sedit')).join(''):(students.length?'<p class="empty">재원 학생이 없습니다.</p>':emptyStu(false));
   renderClasses();
 }
 /* 반별 보기 (학습관리만) */
 const ciOf=n=>classes.find(c=>c.name===n);
 const ciLine=n=>{const c=ciOf(n);return c?[c.day,c.time].filter(Boolean).join(' ')+(c.day||c.time?' · ':''):''};
-const ciTeachers=c=>(c.teacherIds||[]).map(id=>teachers.find(t=>t.id===id)).filter(Boolean).map(t=>t.name).join(', ');
+const ciTeachers=c=>(c.teacherIds||[]).map(tById).filter(Boolean).map(t=>t.title==='원장'?t.name+' 원장':t.name).join(', ');
 let vw=ls.get('meta.vw','stu');
 const clsList=s=>String(s.cls||'').split(/[,，]/).map(x=>x.trim()).filter(Boolean);
 const clsKey=s=>clsList(s)[0]||'';
@@ -638,6 +648,15 @@ $('#clF').addEventListener('submit',async e=>{
 $('#q').addEventListener('input',()=>{if(location.hash&&location.hash!=='#students')location.hash='students';renderStudents()});
 $('#showAll').addEventListener('change',renderStudents);
 $('#tFilter').addEventListener('change',e=>{tFilter=e.target.value;renderStudents()});
+/* 학생 여러 명 선택 삭제 (원장) */
+function setSel(on){selMode=on;selSet.clear();$('#selAll').checked=false;$('#selBar').hidden=!on;$('#selBtn').hidden=on||!isAdm();updSel();renderStudents()}
+const updSel=()=>{$('#selN').textContent=selSet.size+'명 선택'};
+$('#selBtn').addEventListener('click',()=>setSel(true));
+$('#selCancel').addEventListener('click',()=>setSel(false));
+$('#mList').addEventListener('change',e=>{const x=e.target.closest('[data-sel]');if(!x)return;x.checked?selSet.add(x.dataset.sel):selSet.delete(x.dataset.sel);updSel()});
+$('#selAll').addEventListener('change',e=>{document.querySelectorAll('#mList [data-sel]').forEach(x=>{x.checked=e.target.checked;x.checked?selSet.add(x.dataset.sel):selSet.delete(x.dataset.sel)});updSel()});
+$('#selDel').addEventListener('click',()=>{const ids=[...selSet];if(!ids.length)return toast('지울 학생을 골라 주세요.');
+  confirmDlg(`학생 ${ids.length}명을 지울까요?`,`${mode==='exam'?'시험대비':'학습관리'} 명단에서만 지워집니다(다른 명단은 그대로). 되돌릴 수 없습니다.`,'삭제',async()=>{try{const j=await api('/api/students/delete',{method:'POST',body:{ids}});toast(`${j.deleted}명을 지웠습니다.`);setSel(false);await refresh()}catch(er){fail(er)}},true)});
 
 /* records */
 const hasScore=r=>r.score!==null&&r.score!==undefined&&r.score!=='';
@@ -853,7 +872,7 @@ function openSF(s){
   $('#sTeachersF legend').textContent=ex?'담당 (조교·강사, 여러 명 가능)':'담당 강사 (여러 명 가능)';
   for(const[k,f]of Object.entries(SF))$('#'+k).value=s?(s[f]??(k==='sStatus'?'재원':'')):(k==='sStatus'?'재원':'');
   const sel=new Set(s?(s.teacherIds||[]):(tFilter&&tFilter!=='-'?[tFilter]:[]));
-  $('#sTeachers').innerHTML=teachers.map(t=>`<button type="button" data-tid="${esc(t.id)}" aria-pressed="${sel.has(t.id)}">${esc(tLabel(t))}${t.active?'':' (중지)'}</button>`).join('');
+  $('#sTeachers').innerHTML=[ADMIN_T(),...teachers].map(t=>`<button type="button" data-tid="${esc(t.id)}" aria-pressed="${sel.has(t.id)}">${esc(tLabel(t))}${t.active?'':' (중지)'}</button>`).join('');
   $('#sTeachersNone').hidden=!!teachers.length;
   $('#sTeachersF').hidden=!isAdm();
   $('#sDel').hidden=!s||!isAdm();$('#ovSF .shb').scrollTop=0;open('ovSF');
@@ -986,9 +1005,12 @@ function renderCi(){
   const l=classes.slice().sort((a,b)=>clsSort(a.name,b.name));
   $('#ciCnt').textContent=l.length+'개';
   $('#ciList').innerHTML=l.length?l.map(c=>{const n=allStudents.filter(s=>(s.roster||'study')==='study'&&isActive(s)&&T.classesOf(s).includes(c.name)).length;
-    return `<div class="trow"><b>${esc(T.clsLabel(c.name))}</b><span class="small">${esc(clsWhen(c.name))}</span><span class="tag">${esc(ciTeachers(c)||'담당 없음')}</span><span class="small">학생 ${n}명</span><button class="btn" data-ci="${esc(c.id)}">삭제</button></div>`}).join(''):'<p class="empty">아직 등록된 수업이 없습니다.</p>';
+    return `<div class="trow"><input type="checkbox" data-cisel="${esc(c.id)}" aria-label="선택" style="width:22px;height:22px;accent-color:var(--hot)"><b>${esc(T.clsLabel(c.name))}</b><span class="small">${esc(clsWhen(c.name))}</span><span class="tag">${esc(ciTeachers(c)||'담당 없음')}</span><span class="small">학생 ${n}명</span><button class="btn" data-ci="${esc(c.id)}">삭제</button></div>`}).join(''):'<p class="empty">아직 등록된 수업이 없습니다.</p>';
 }
-$('#ciBtn').addEventListener('click',()=>{$('#ciT').value='';$('#ciInfo').textContent='';renderCi();open('ovCi')});
+$('#ciBtn').addEventListener('click',()=>{$('#ciT').value='';$('#ciInfo').textContent='';$('#ciAll').checked=false;renderCi();open('ovCi')});
+$('#ciAll').addEventListener('change',e=>document.querySelectorAll('#ciList [data-cisel]').forEach(x=>{x.checked=e.target.checked}));
+$('#ciDel').addEventListener('click',()=>{const ids=[...document.querySelectorAll('#ciList [data-cisel]:checked')].map(x=>x.dataset.cisel);if(!ids.length)return toast('지울 수업을 골라 주세요.');
+  confirmDlg(`수업 ${ids.length}개를 지울까요?`,'수업 정보(요일·시간·담당)만 지워집니다. 학생의 수강 수업 이름과 담당 지정, 기록은 그대로 남습니다. 되돌릴 수 없습니다.','삭제',async()=>{try{const j=await api('/api/classes/delete',{method:'POST',body:{ids}});toast(`수업 ${j.deleted}개를 지웠습니다.`);$('#ciAll').checked=false;await refresh();renderCi()}catch(er){fail(er)}},true)});
 $('#ciT').addEventListener('input',()=>{const l=parseCi($('#ciT').value);$('#ciInfo').textContent=l.length?`${l.length}개 인식: ${l.slice(0,5).map(c=>c.name).join(', ')}${l.length>5?' 외':''}`:''});
 $('#ciGo').addEventListener('click',async()=>{
   const rows=parseCi($('#ciT').value);if(!rows.length)return toast('붙여넣은 수업이 없습니다.');
