@@ -82,7 +82,7 @@ function findTeacherByCode(code) {
 const teacherList = () => [...TEACHERS.values()].map(t => ({ id: t.id, name: t.name, title: t.title, active: t.active }));
 const TITLES = ['강사', '조교'];
 const display = t => `${t.name} ${t.title}`;
-const adminName = () => S.adminName || '민지홍 원장';
+const adminName = () => (S.adminName && S.adminName !== '원장' ? S.adminName : '민지홍 원장');
 /* 원장도 수업 담당이 될 수 있음: 담당 id 'admin' */
 const ADMIN_ID = 'admin';
 const isAdminName = n => { const k = String(n || '').replace(/\s/g, ''); const a = adminName().replace(/\s/g, '');
@@ -440,7 +440,7 @@ app.get('/api/settings', (req, res) => {
 app.put('/api/settings', wrap(async (req, res) => {
   const b = req.body || {};
   await saveSolapiFields(b);
-  if (b.adminName !== undefined) await saveSetting('adminName', str(b.adminName, 30) || '원장');
+  if (b.adminName !== undefined) await saveSetting('adminName', str(b.adminName, 30) || '민지홍 원장');
   for (const k of ['tplStudyV2Id', 'tplExamId']) if (b[k] !== undefined) await saveSetting(k, str(b[k], 100));
   if (b.newPassword !== undefined && b.newPassword !== '') {
     if (env.APP_PASSWORD) return res.status(400).json({ error: '접속 코드가 서버 설정 파일에 들어 있어 여기서 바꿀 수 없습니다.' });
