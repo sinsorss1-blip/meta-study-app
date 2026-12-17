@@ -147,7 +147,24 @@
   }
   const message = (r, s, key) => render(fit(vars(r, s, key), key), key);
 
-  const api = { TPL, MAX, TEMPLATE: TPL.study_v1.text, fmtDate, dday, scoreText, hwText, examText, booksOf, booksText, vars, render, fit, message };
+  /* 수업명에서 과목 뽑기 (예: '고2 물리학1 A반' → '물리학Ⅰ'), 없으면 수업명 그대로 */
+  function subjectOf(cls) {
+    const m = String(cls || '').match(/(통합\s*과학|물리학?|화학|생명\s*과학|생물|지구\s*과학|지학)\s*(Ⅱ|Ⅰ|II|I|2|1)?/);
+    if (!m) return T(cls);
+    const base = { '통합과학': '통합과학', '물리': '물리학', '물리학': '물리학', '화학': '화학', '생명과학': '생명과학', '생물': '생명과학', '지구과학': '지구과학', '지학': '지구과학' }[m[1].replace(/\s/g, '')];
+    const lv = m[2] ? ({ 'Ⅰ': 'Ⅰ', 'I': 'Ⅰ', '1': 'Ⅰ', 'Ⅱ': 'Ⅱ', 'II': 'Ⅱ', '2': 'Ⅱ' })[m[2]] : '';
+    return base === '통합과학' ? base : base + lv;
+  }
+  /* 고2·고3인지 (학년 칸: '고2', '2', '고등 2학년' 등) */
+  function isUpper(s) {
+    const g = String((s && s.grade) || '').replace(/\s/g, ''), sc = String((s && s.school) || '');
+    if (/중/.test(g)) return false;
+    if (/고[23]|고등[23]/.test(g)) return true;
+    return /^[23](학년)?$/.test(g) && /고(등학교)?$/.test(sc);
+  }
+  const classesOf = s => String((s && s.cls) || '').split(/[,，]/).map(x => x.trim()).filter(Boolean);
+
+  const api = { subjectOf, isUpper, classesOf, TPL, MAX, TEMPLATE: TPL.study_v1.text, fmtDate, dday, scoreText, hwText, examText, booksOf, booksText, vars, render, fit, message };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.MetaTemplate = api;
 })(typeof self !== 'undefined' ? self : this);

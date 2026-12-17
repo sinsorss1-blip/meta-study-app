@@ -105,6 +105,7 @@ async function migrate() {
   await q('create index if not exists records_unsent on records(sent) where not sent');
   await q('create index if not exists records_date on records(date)');
   await q('create table if not exists settings(key text primary key, value jsonb not null, updated_at timestamptz not null default now())');
+  await q('create table if not exists classes(id text primary key, data jsonb not null)');
   await q(`create table if not exists teachers(
     id text primary key, name text not null, code_key text not null unique,
     active boolean not null default true, created_at timestamptz not null default now())`);
@@ -193,7 +194,7 @@ function tplFor(mode) {
 }
 /* 메시지의 '담당 선생님' = 학생에게 지정된 강사(조교 제외). 시험대비 명단에 강사가 없으면 같은 학생의 수업 명단 강사, 그래도 없으면 원장
    여러 과목을 듣는 학생은 기록을 쓴 사람이 그 학생의 담당 강사면 그 강사 한 명만 */
-const classesOf = s => String((s && s.cls) || '').split(/[,，]/).map(x => x.trim()).filter(Boolean);
+const classesOf = T.classesOf;
 function leadFrom(stu, studyTwin, writerId) {
   const pick = s => ((s && s.teacherIds) || []).map(id => TEACHERS.get(id)).filter(t => t && t.title !== '조교').map(t => t.name);
   const w = writerId && TEACHERS.get(writerId);
@@ -461,6 +462,7 @@ app.get('/api/bootstrap', wrap(async (req, res) => {
   res.json({
     me: req.user,
     teachers: admin ? teacherList() : [],
+    classes: await allClasses(),
     students: s.rows.map(r => ({ ...stuRow(r), lead: leadFrom(r.data, twinOf(r.data)), lastRecordAt: lastMap[r.id] || null })),
     pending: p.rows.map(recRow),
     config: { alimtalk: ALIM_ON, smsFallback: ALIM_ON && !!SOL.from, tpl: { study: tplFor('study').key, exam: tplFor('exam').key } }
@@ -470,21 +472,61 @@ app.get('/api/bootstrap', wrap(async (req, res) => {
 /* students */
 app.post('/api/students', wrap(async (req, res) => {
   const d = cleanStudent(req.body || {}); if (!d.name) return res.status(400).json({ error: '이름을 입력해 주세요.' });
+  if (isAdmin(req) && !d.teacherIds.length && d.roster === 'study') d.teacherIds = classTeachers(await allClasses(), classesOf(d)); // 수업명으로 담당 자동
   if (!isAdmin(req)) d.teacherIds = [req.user.tid]; // 강사가 추가한 학생은 본인 담당
   const id = newId(); await q('insert into students(id,data) values($1,$2)', [id, d]); res.json({ id, ...d });
 }));
+/* ---------- 수업(반) 정보: 요일·시간·수업명·담당 강사 ---------- */
+const teacherByName = n => {
+  const all = [...TEACHERS.values()], raw = String(n).trim(), cut = x => x.replace(/\s*(선생님|강사|조교|T)$/, '').trim();
+  return all.find(t => t.name === raw) || all.find(t => `${t.name} ${t.title}` === raw || cut(t.name) === cut(raw));
+};
+const allClasses = async () => (await q('select id, data from classes')).rows.map(r => ({ id: r.id, ...r.data }));
+const classTeachers = (classes, names) => [...new Set(names.flatMap(n => (classes.find(c => c.name === n) || {}).teacherIds || []))];
+/* 수업 담당 강사가 바뀌면 그 수업 학생들의 담당에도 반영 */
+async function syncClassTeachers(name, oldIds, newIds) {
+  const classes = await allClasses();
+  const rows = (await q(`select id, data from students where coalesce(data->>'roster','study') = 'study'`)).rows.filter(r => classesOf(r.data).includes(name));
+  for (const r of rows) {
+    const keep = (r.data.teacherIds || []).filter(id => !oldIds.includes(id));
+    const ids = [...new Set([...keep, ...classTeachers(classes, classesOf(r.data)), ...newIds])];
+    await q('update students set data = jsonb_set(data, \'{teacherIds}\', $2::jsonb) where id=$1', [r.id, JSON.stringify(ids)]);
+  }
+}
+app.get('/api/classes', wrap(async (req, res) => res.json(await allClasses())));
+app.post('/api/classes/bulk', adminOnly, wrap(async (req, res) => {
+  const rows = Array.isArray(req.body && req.body.rows) ? req.body.rows.slice(0, 300) : [];
+  const classes = await allClasses();
+  let added = 0, updated = 0; const unknown = new Set();
+  for (const raw of rows) {
+    const name = str(raw && raw.name, 100); if (!name) continue;
+    const names = String(raw.teachers || '').split(/[\/,·]+/).map(x => x.trim()).filter(Boolean);
+    const ids = []; for (const n of names) { const t = teacherByName(n); if (t) ids.push(t.id); else unknown.add(n); }
+    const d = { name, day: str(raw.day, 50), time: str(raw.time, 50), teacherIds: [...new Set(ids)] };
+    const old = classes.find(c => c.name === name);
+    if (old) { await q('update classes set data=$2 where id=$1', [old.id, d]); updated++; await syncClassTeachers(name, old.teacherIds || [], d.teacherIds); }
+    else { const id = newId(); await q('insert into classes(id,data) values($1,$2)', [id, d]); classes.push({ id, ...d }); added++; await syncClassTeachers(name, [], d.teacherIds); }
+  }
+  res.json({ added, updated, unknown: [...unknown] });
+}));
+app.delete('/api/classes/:id', adminOnly, wrap(async (req, res) => {
+  await q('delete from classes where id=$1', [req.params.id]); res.json({ ok: true });
+}));
+
 app.post('/api/students/bulk', wrap(async (req, res) => {
   const list = Array.isArray(req.body && req.body.students) ? req.body.students.slice(0, 1000) : [];
   const have = new Set((await q('select data from students')).rows.map(r => (r.data.name || '') + '|' + (r.data.school || '') + '|' + (r.data.roster || 'study')));
   let added = 0, skipped = 0;
+  const classes = await allClasses();
   const client = await pool.connect();
   try {
     await client.query('begin');
     for (const raw of list) {
       if (raw && raw.teacherNames) raw.teacherIds = String(raw.teacherNames).split(/[\/,·]+/).map(n => n.trim()).filter(Boolean)
-        .map(n => [...TEACHERS.values()].find(t => t.name === n || t.name.replace(/\s*선생님$/, '') === n.replace(/\s*선생님$/, ''))).filter(Boolean).map(t => t.id);
+        .map(teacherByName).filter(Boolean).map(t => t.id);
       raw.roster = req.body.roster;
       const d = cleanStudent(raw); const k = d.name + '|' + d.school + '|' + d.roster;
+      if (!d.teacherIds.length) d.teacherIds = classTeachers(classes, classesOf(d)); // 수업명으로 담당 강사 자동
       if (!isAdmin(req)) d.teacherIds = [req.user.tid];
       if (!d.name || have.has(k)) { skipped++; continue; }
       have.add(k); await client.query('insert into students(id,data) values($1,$2)', [newId(), d]); added++;
@@ -494,18 +536,29 @@ app.post('/api/students/bulk', wrap(async (req, res) => {
   res.json({ added, skipped });
 }));
 /* 수업 명단 → 시험대비 명단으로 학생 가져오기 */
+/* 수업 명단 → 시험대비 명단
+   중등~고1: 학생 하나 = 시험대비 하나 (수업 정보 미반영)
+   고2부터: 수업마다 시험대비 하나 (수업명에서 과목, 수업 담당 강사 반영) */
+function examPlan(src, classes) {
+  const base = { name: src.name, school: src.school, grade: src.grade, phone: src.phone, status: '재원', roster: 'exam' };
+  const cl = T.isUpper(src) ? classesOf(src) : [];
+  if (!cl.length) return [{ ...base, examSubject: '', teacherIds: [] }];
+  return cl.map(n => ({ ...base, examSubject: T.subjectOf(n), fromClass: n, teacherIds: (classes.find(c => c.name === n) || {}).teacherIds || [] }));
+}
 app.post('/api/students/copy', wrap(async (req, res) => {
   const ids = Array.isArray(req.body && req.body.ids) ? req.body.ids.slice(0, 500).map(String) : [];
-  const roster = req.body.roster === 'study' ? 'study' : 'exam';
-  const have = new Set((await q(`select data from students where coalesce(data->>'roster','study') = $1`, [roster])).rows.map(r => (r.data.name || '') + '|' + (r.data.school || '')));
+  const classes = await allClasses();
+  const have = new Set((await q(`select data from students where data->>'roster' = 'exam'`)).rows.map(r => (r.data.name || '') + '|' + (r.data.school || '') + '|' + (r.data.examSubject || '')));
   let added = 0, skipped = 0;
   for (const id of ids) {
     const src = await getStudent(id);
-    if (!canSee(req, src)) { skipped++; continue; }
-    const k = src.name + '|' + (src.school || '');
-    if (have.has(k)) { skipped++; continue; }
-    const d = cleanStudent({ ...src, roster, memo: '', teacherIds: isAdmin(req) ? [] : [req.user.tid] });
-    await q('insert into students(id,data) values($1,$2)', [newId(), d]); have.add(k); added++;
+    if (!canSee(req, src) || (src.roster || 'study') !== 'study') { skipped++; continue; }
+    for (const p of examPlan(src, classes)) {
+      const k = p.name + '|' + (p.school || '') + '|' + (p.examSubject || '');
+      if (have.has(k)) { skipped++; continue; }
+      const d = cleanStudent({ ...p, teacherIds: isAdmin(req) ? p.teacherIds : [...new Set([...p.teacherIds, req.user.tid])] });
+      await q('insert into students(id,data) values($1,$2)', [newId(), d]); have.add(k); added++;
+    }
   }
   res.json({ added, skipped });
 }));
