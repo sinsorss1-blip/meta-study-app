@@ -148,9 +148,19 @@
   const message = (r, s, key) => render(fit(vars(r, s, key), key), key);
 
   /* 수업명에서 과목 뽑기 (예: '고2 물리학1 A반' → '물리학Ⅰ'), 없으면 수업명 그대로 */
+  /* 수업명 양식 '요일 시간 과목명/개강일' (예: '일 12:00 생명과학(내신)/0110') */
+  function parseClass(name) {
+    const n = T(String(name || ''));
+    const m = n.match(/^([월화수목금토일]+)\s+(\d{1,2}:\d{2})\s+(.+?)\s*\/\s*(\d{3,4})$/);
+    if (!m) return { day: '', time: '', subject: n, start: '' };
+    const d = m[4].padStart(4, '0');
+    return { day: m[1], time: m[2], subject: T(m[3]), start: `${+d.slice(0, 2)}/${+d.slice(2)}` };
+  }
+  const clsLabel = name => parseClass(name).subject;
   function subjectOf(cls) {
+    cls = clsLabel(cls);
     const m = String(cls || '').match(/(통합\s*과학|물리학?|화학|생명\s*과학|생물|지구\s*과학|지학)\s*(Ⅱ|Ⅰ|II|I|2|1)?/);
-    if (!m) return T(cls);
+    if (!m) return cls.replace(/\s*\((내신|선행)\)\s*$/, '');
     const base = { '통합과학': '통합과학', '물리': '물리학', '물리학': '물리학', '화학': '화학', '생명과학': '생명과학', '생물': '생명과학', '지구과학': '지구과학', '지학': '지구과학' }[m[1].replace(/\s/g, '')];
     const lv = m[2] ? ({ 'Ⅰ': 'Ⅰ', 'I': 'Ⅰ', '1': 'Ⅰ', 'Ⅱ': 'Ⅱ', 'II': 'Ⅱ', '2': 'Ⅱ' })[m[2]] : '';
     return base === '통합과학' ? base : base + lv;
@@ -164,7 +174,7 @@
   }
   const classesOf = s => String((s && s.cls) || '').split(/[,，]/).map(x => x.trim()).filter(Boolean);
 
-  const api = { subjectOf, isUpper, classesOf, TPL, MAX, TEMPLATE: TPL.study_v1.text, fmtDate, dday, scoreText, hwText, examText, booksOf, booksText, vars, render, fit, message };
+  const api = { parseClass, clsLabel, subjectOf, isUpper, classesOf, TPL, MAX, TEMPLATE: TPL.study_v1.text, fmtDate, dday, scoreText, hwText, examText, booksOf, booksText, vars, render, fit, message };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.MetaTemplate = api;
 })(typeof self !== 'undefined' ? self : this);

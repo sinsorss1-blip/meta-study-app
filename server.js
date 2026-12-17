@@ -502,7 +502,8 @@ app.post('/api/classes/bulk', adminOnly, wrap(async (req, res) => {
     const name = str(raw && raw.name, 100); if (!name) continue;
     const names = String(raw.teachers || '').split(/[\/,·]+/).map(x => x.trim()).filter(Boolean);
     const ids = []; for (const n of names) { const t = teacherByName(n); if (t) ids.push(t.id); else unknown.add(n); }
-    const d = { name, day: str(raw.day, 50), time: str(raw.time, 50), teacherIds: [...new Set(ids)] };
+    const pc = T.parseClass(name);
+    const d = { name, day: str(raw.day, 50) || pc.day, time: str(raw.time, 50) || pc.time, teacherIds: [...new Set(ids)] };
     const old = classes.find(c => c.name === name);
     if (old) { await q('update classes set data=$2 where id=$1', [old.id, d]); updated++; await syncClassTeachers(name, old.teacherIds || [], d.teacherIds); }
     else { const id = newId(); await q('insert into classes(id,data) values($1,$2)', [id, d]); classes.push({ id, ...d }); added++; await syncClassTeachers(name, [], d.teacherIds); }

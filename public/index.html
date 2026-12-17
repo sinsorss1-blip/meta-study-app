@@ -259,8 +259,9 @@ pre.tpl{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:1
   <form class="shb" id="sf">
     <label>이름 *<input id="sName" required autocomplete="off"></label>
     <div class="row2"><label>학교<input id="sSchool" placeholder="예: 보문고"></label><label>학년<select id="sGrade"></select></label></div>
-    <div class="row2"><label id="sClsL">반 (여러 과목이면 쉼표로)<input id="sCls" placeholder="예: 고1 물리 A반, 고1 화학 B반"></label><label>상태<select id="sStatus"><option>재원</option><option>휴원</option><option>퇴원</option></select></label></div>
+    <div class="row2"><label id="sClsL">수강 수업<input id="sCls" placeholder="아래에서 고르거나 수업명을 쉼표로"></label><label>상태<select id="sStatus"><option>재원</option><option>휴원</option><option>퇴원</option></select></label></div>
     <label>학부모 휴대폰<input id="sPhone" type="tel" inputmode="tel" placeholder="010-0000-0000"></label>
+    <fieldset id="sClsPickF" hidden><legend>수강 수업 고르기</legend><input id="sClsQ" type="search" placeholder="과목·요일로 찾기 (예: 물리, 토)" style="margin-bottom:8px"><div class="seg" id="sClsPick" style="max-height:260px;overflow:auto"></div></fieldset>
     <label id="sExamSubjL">시험 과목<input id="sExamSubject" placeholder="예: 통합과학 / 물리학Ⅰ"><span class="small" style="font-weight:400">중학생·고1은 한 과목(예: 통합과학)으로 하나만, 고2부터는 과목마다 이 학생을 따로 추가하세요.</span></label>
     <label id="sExamF">시험대비 교재 (한 줄에 한 권, 기록할 때 자동으로 나옵니다)<textarea id="sExamBooks" rows="3" placeholder="예:&#10;마더텅 물리학Ⅰ&#10;자이스토리 물리학Ⅰ&#10;학교 프린트"></textarea></label>
     <fieldset id="sTeachersF"><legend>담당 강사 (여러 명 가능)</legend><div class="seg" id="sTeachers"></div><p class="small" id="sTeachersNone" hidden>등록된 강사가 없습니다. ‘강사 관리’에서 먼저 등록해 주세요.</p></fieldset>
@@ -325,8 +326,8 @@ pre.tpl{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:1
 <div class="ov" id="ovCi" hidden><div class="sh">
   <div class="shh"><h3>수업 정보</h3><button class="x" data-close aria-label="닫기">×</button></div>
   <div class="shb">
-    <p class="small">엑셀에서 아래 순서대로 복사해 붙여넣으세요. 한 줄에 수업 하나입니다. 같은 수업명이 이미 있으면 새 내용으로 바뀝니다.<br><b>요일 · 시간 · 수업명 · 담당 강사</b><br>담당 강사는 ‘강사 관리’에 등록한 이름으로 적고, 여러 명이면 / 로 나눕니다. 담당 강사가 바뀌면 그 수업 학생들의 담당도 함께 바뀝니다.</p>
-    <textarea id="ciT" rows="7" placeholder="월수금	19:00-21:00	고2 물리 A반	박강사"></textarea>
+    <p class="small">한 줄에 수업 하나입니다. 같은 수업명이 이미 있으면 새 내용으로 바뀝니다.<br><b>수업명 · 담당 강사</b> (수업명 양식: 요일 시간 과목명/개강일, 예: 일 12:00 생명과학(내신)/0110)<br>학생 화면에는 과목명만 보이고, 요일·시간·개강일은 반 선택할 때만 보입니다.<br>담당 강사는 ‘강사 관리’에 등록한 이름으로 적고, 여러 명이면 / 로 나눕니다. 담당 강사가 바뀌면 그 수업 학생들의 담당도 함께 바뀝니다.</p>
+    <textarea id="ciT" rows="7" placeholder="일 12:00 생명과학(내신)/0110	박강사"></textarea>
     <p class="small" id="ciInfo"></p>
     <button class="btn pri big" id="ciGo">수업 정보 저장</button>
     <div class="vh" style="margin:14px 0 0"><h3 style="margin:0;font-size:17px">등록된 수업</h3><span class="small" id="ciCnt"></span></div>
@@ -423,7 +424,7 @@ pre.tpl{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:1
 
 <div class="toast" id="toast" role="status" hidden></div>
 
-<script src="/template.js?v=12"></script>
+<script src="/template.js?v=13"></script>
 <script>
 {
 const T=window.MetaTemplate;
@@ -544,7 +545,11 @@ function renderCfg(){
 }
 
 /* students */
-const stuLine=s=>[s.school,s.grade,s.roster==='exam'?s.examSubject:s.cls].filter(Boolean).join(' · ');
+const stuLine=s=>[s.school,s.grade,s.roster==='exam'?s.examSubject:T.classesOf(s).map(T.clsLabel).join(', ')].filter(Boolean).join(' · ');
+const DAYS='월화수목금토일';
+const clsSort=(a,b)=>{const x=T.parseClass(a),y=T.parseClass(b);const dx=x.day?DAYS.indexOf(x.day[0]):9,dy=y.day?DAYS.indexOf(y.day[0]):9;
+  return dx-dy||(x.time||'').padStart(5,'0').localeCompare((y.time||'').padStart(5,'0'))||x.subject.localeCompare(y.subject,'ko',{numeric:true})};
+const clsWhen=n=>{const p=T.parseClass(n),c=classes.find(x=>x.name===n)||{};return [p.day||c.day,p.time||c.time,p.start&&p.start+' 개강'].filter(Boolean).join(' ')};
 const isActive=s=>(s.status||'재원')==='재원';
 const byName=(a,b)=>(a.name||'').localeCompare(b.name||'','ko');
 const match=(s,q)=>{if(!q)return true;q=q.replace(/\s/g,'');const n=(s.name||'').replace(/\s/g,'');if(/^[ㄱ-ㅎ]+$/.test(q))return cho(n).includes(q);return n.includes(q)||(s.school||'').includes(q)||(s.cls||'').includes(q)};
@@ -577,8 +582,8 @@ function renderClasses(){
   if(v!=='cls')return;
   const g=new Map();let none=0;
   for(const s of students.filter(isActive)){const ks=clsList(s);if(!ks.length){none++;continue}for(const k of ks){if(!g.has(k))g.set(k,[]);g.get(k).push(s)}}
-  const l=[...g.entries()].sort((a,b)=>a[0].localeCompare(b[0],'ko',{numeric:true}));
-  $('#cList').innerHTML=(l.length?l.map(([k,ss])=>`<button class="item" data-act="cls" data-id="${esc(k)}"><span class="av">${ss.length}</span><span class="it"><b>${esc(k)}</b><small>${esc(ciLine(k))}${ss.length}명 · ${esc(ss.sort(byName).map(s=>s.name).slice(0,6).join(', '))}${ss.length>6?' 외':''}</small></span></button>`).join(''):'<div class="empty"><p>아직 반이 없습니다.</p><p>‘학생 관리’에서 학생마다 ‘반’ 칸을 채우면(예: 고1 물리 A반) 여기에 반별로 묶입니다.</p></div>')
+  const l=[...g.entries()].sort((a,b)=>clsSort(a[0],b[0]));
+  $('#cList').innerHTML=(l.length?l.map(([k,ss])=>`<button class="item" data-act="cls" data-id="${esc(k)}"><span class="av">${ss.length}</span><span class="it"><b>${esc(T.clsLabel(k))}</b><small>${esc(clsWhen(k))}${clsWhen(k)?' · ':''}${ss.length}명 · ${esc(ss.sort(byName).map(s=>s.name).slice(0,6).join(', '))}${ss.length>6?' 외':''}</small></span></button>`).join(''):'<div class="empty"><p>아직 반이 없습니다.</p><p>‘학생 관리’에서 학생마다 ‘반’ 칸을 채우면(예: 고1 물리 A반) 여기에 반별로 묶입니다.</p></div>')
     +(none&&l.length?`<p class="small" style="margin-top:8px">반이 비어 있는 학생 ${none}명은 ‘학생별’에서 기록하거나, 학생 관리에서 반을 넣어 주세요.</p>`:'');
 }
 $('#vsw').addEventListener('click',e=>{const b=e.target.closest('[data-vw]');if(!b)return;vw=b.dataset.vw;ls.set('meta.vw',vw);renderClasses()});
@@ -588,7 +593,7 @@ const HWO=['','100','80','60','40','20','0','none'];
 const hwLab=v=>v===''?'과제 –':v==='none'?'과제 없음':v+'%';
 async function openClass(k){
   clName=k;clStus=students.filter(s=>isActive(s)&&clsList(s).includes(k)).sort(byName);
-  $('#clTitle').textContent=k+' 수업 기록';$('#clDate').value=today();$('#clTeacher').textContent=me.name;$('#clWho').hidden=!isAdm();
+  $('#clTitle').textContent=T.clsLabel(k)+' · '+(clsWhen(k)||'수업 기록');$('#clDate').value=today();$('#clTeacher').textContent=me.name;$('#clWho').hidden=!isAdm();
   for(const id of ['#clUnit','#clBody','#clTest','#clMax','#clNext'])$(id).value='';
   segSet('csubj',ls.get('meta.subj',''));$('#clLast').hidden=true;$('#clHwNote').textContent='';
   $('#clCnt').textContent=clStus.length+'명';
@@ -843,7 +848,8 @@ const SF={sName:'name',sSchool:'school',sGrade:'grade',sCls:'cls',sStatus:'statu
 function openSF(s){
   editStu=s||null;const ex=s?s.roster==='exam':mode==='exam';
   $('#sfTitle').textContent=s?'학생 정보 수정':(ex?'시험대비 명단에 학생 추가':'학습관리 명단에 학생 추가');
-  $('#sExamF').hidden=!ex;$('#sExamSubjL').hidden=!ex;$('#sClsL').hidden=ex;$('#sExamBooks').value=stuBooks(s).join('\n');
+  $('#sExamF').hidden=!ex;$('#sExamSubjL').hidden=!ex;$('#sClsL').hidden=ex;
+  $('#sClsQ').value='';renderClsPick(ex);$('#sExamBooks').value=stuBooks(s).join('\n');
   $('#sTeachersF legend').textContent=ex?'담당 (조교·강사, 여러 명 가능)':'담당 강사 (여러 명 가능)';
   for(const[k,f]of Object.entries(SF))$('#'+k).value=s?(s[f]??(k==='sStatus'?'재원':'')):(k==='sStatus'?'재원':'');
   const sel=new Set(s?(s.teacherIds||[]):(tFilter&&tFilter!=='-'?[tFilter]:[]));
@@ -974,12 +980,13 @@ $('#cpGo').addEventListener('click',async()=>{
 });
 
 /* 수업 정보 */
-const parseCi=t=>t.split(/\r?\n/).map(l=>l.trim()).filter(Boolean).map(l=>l.split(l.includes('\t')?'\t':',').map(x=>x.trim())).filter(c=>c.length>=3&&c[2]&&c[2]!=='수업명').map(c=>({day:c[0],time:c[1],name:c[2],teachers:c[3]||''}));
+/* 두 가지 양식: ① 수업명[탭 담당 강사]  (수업명 = '요일 시간 과목명/개강일')  ② 요일·시간·수업명·담당 강사 */
+const parseCi=t=>t.split(/\r?\n/).map(l=>l.trim()).filter(Boolean).map(l=>l.split('\t').map(x=>x.trim())).map(c=>T.parseClass(c[0]).day?{day:'',time:'',name:c[0],teachers:c[1]||''}:c.length>=3?{day:c[0],time:c[1],name:c[2],teachers:c[3]||''}:null).filter(c=>c&&c.name&&c.name!=='수업명');
 function renderCi(){
-  const l=classes.slice().sort((a,b)=>a.name.localeCompare(b.name,'ko',{numeric:true}));
+  const l=classes.slice().sort((a,b)=>clsSort(a.name,b.name));
   $('#ciCnt').textContent=l.length+'개';
   $('#ciList').innerHTML=l.length?l.map(c=>{const n=allStudents.filter(s=>(s.roster||'study')==='study'&&isActive(s)&&T.classesOf(s).includes(c.name)).length;
-    return `<div class="trow"><b>${esc(c.name)}</b><span class="small">${esc([c.day,c.time].filter(Boolean).join(' '))}</span><span class="tag">${esc(ciTeachers(c)||'담당 없음')}</span><span class="small">학생 ${n}명</span><button class="btn" data-ci="${esc(c.id)}">삭제</button></div>`}).join(''):'<p class="empty">아직 등록된 수업이 없습니다.</p>';
+    return `<div class="trow"><b>${esc(T.clsLabel(c.name))}</b><span class="small">${esc(clsWhen(c.name))}</span><span class="tag">${esc(ciTeachers(c)||'담당 없음')}</span><span class="small">학생 ${n}명</span><button class="btn" data-ci="${esc(c.id)}">삭제</button></div>`}).join(''):'<p class="empty">아직 등록된 수업이 없습니다.</p>';
 }
 $('#ciBtn').addEventListener('click',()=>{$('#ciT').value='';$('#ciInfo').textContent='';renderCi();open('ovCi')});
 $('#ciT').addEventListener('input',()=>{const l=parseCi($('#ciT').value);$('#ciInfo').textContent=l.length?`${l.length}개 인식: ${l.slice(0,5).map(c=>c.name).join(', ')}${l.length>5?' 외':''}`:''});
@@ -993,6 +1000,18 @@ $('#ciGo').addEventListener('click',async()=>{
 $('#ciList').addEventListener('click',e=>{const b=e.target.closest('[data-ci]');if(!b)return;const c=classes.find(x=>x.id===b.dataset.ci);if(!c)return;
   confirmDlg(`${c.name} 수업 정보를 지울까요?`,'학생의 반 이름과 담당 지정, 기록은 그대로 남습니다.','삭제',async()=>{try{await api('/api/classes/'+c.id,{method:'DELETE'});await refresh();renderCi()}catch(er){fail(er)}},true)});
 
+/* 학생 정보: 수강 수업 버튼으로 고르기 */
+function renderClsPick(ex){
+  const f=$('#sClsPickF');f.hidden=ex||!classes.length;if(f.hidden)return;
+  const sel=new Set(T.classesOf({cls:$('#sCls').value})),qv=$('#sClsQ').value.trim();
+  $('#sClsPick').innerHTML=classes.map(c=>c.name).sort(clsSort).filter(n=>!qv||n.includes(qv)||sel.has(n)).map(n=>`<button type="button" data-cn="${esc(n)}" aria-pressed="${sel.has(n)}">${esc(T.clsLabel(n))} <span style="font-weight:400;font-size:13px">${esc(clsWhen(n))}</span></button>`).join('');
+}
+$('#sClsQ').addEventListener('input',()=>renderClsPick(false));
+$('#sClsPick').addEventListener('click',e=>{const b=e.target.closest('[data-cn]');if(!b)return;
+  const l=T.classesOf({cls:$('#sCls').value});const n=b.dataset.cn;const on=!l.includes(n);
+  $('#sCls').value=(on?[...l,n]:l.filter(x=>x!==n)).join(', ');b.setAttribute('aria-pressed',String(on));
+  $('#sCls').dispatchEvent(new Event('change'))});
+$('#sCls').addEventListener('input',()=>renderClsPick(false));
 /* 학생 정보: 반(수업명)을 적으면 그 수업 담당 강사를 자동으로 선택 */
 $('#sCls').addEventListener('change',()=>{if(!isAdm())return;const ids=new Set(T.classesOf({cls:$('#sCls').value}).flatMap(n=>(ciOf(n)||{}).teacherIds||[]));
   document.querySelectorAll('#sTeachers [data-tid]').forEach(b=>{if(ids.has(b.dataset.tid))b.setAttribute('aria-pressed','true')})});
