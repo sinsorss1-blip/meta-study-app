@@ -258,8 +258,9 @@ pre.tpl{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:1
   <form class="shb" id="sf">
     <label>이름 *<input id="sName" required autocomplete="off"></label>
     <div class="row2"><label>학교<input id="sSchool" placeholder="예: 보문고"></label><label>학년<select id="sGrade"></select></label></div>
-    <div class="row2"><label>반<input id="sCls" placeholder="예: 고1 통합과학 A"></label><label>상태<select id="sStatus"><option>재원</option><option>휴원</option><option>퇴원</option></select></label></div>
+    <div class="row2"><label id="sClsL">반 (여러 과목이면 쉼표로)<input id="sCls" placeholder="예: 고1 물리 A반, 고1 화학 B반"></label><label>상태<select id="sStatus"><option>재원</option><option>휴원</option><option>퇴원</option></select></label></div>
     <label>학부모 휴대폰<input id="sPhone" type="tel" inputmode="tel" placeholder="010-0000-0000"></label>
+    <label id="sExamSubjL">시험 과목<input id="sExamSubject" placeholder="예: 통합과학 / 물리학Ⅰ"><span class="small" style="font-weight:400">중학생·고1은 한 과목(예: 통합과학)으로 하나만, 고2부터는 과목마다 이 학생을 따로 추가하세요.</span></label>
     <label id="sExamF">시험대비 교재 (한 줄에 한 권, 기록할 때 자동으로 나옵니다)<textarea id="sExamBooks" rows="3" placeholder="예:&#10;마더텅 물리학Ⅰ&#10;자이스토리 물리학Ⅰ&#10;학교 프린트"></textarea></label>
     <fieldset id="sTeachersF"><legend>담당 강사 (여러 명 가능)</legend><div class="seg" id="sTeachers"></div><p class="small" id="sTeachersNone" hidden>등록된 강사가 없습니다. ‘강사 관리’에서 먼저 등록해 주세요.</p></fieldset>
     <label>메모<textarea id="sMemo" rows="2" placeholder="목표 대학, 약한 단원 등"></textarea></label>
@@ -408,7 +409,7 @@ pre.tpl{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:1
 
 <div class="toast" id="toast" role="status" hidden></div>
 
-<script src="/template.js?v=10"></script>
+<script src="/template.js?v=11"></script>
 <script>
 {
 const T=window.MetaTemplate;
@@ -528,7 +529,7 @@ function renderCfg(){
 }
 
 /* students */
-const stuLine=s=>[s.school,s.grade,s.cls].filter(Boolean).join(' · ');
+const stuLine=s=>[s.school,s.grade,s.roster==='exam'?s.examSubject:s.cls].filter(Boolean).join(' · ');
 const isActive=s=>(s.status||'재원')==='재원';
 const byName=(a,b)=>(a.name||'').localeCompare(b.name||'','ko');
 const match=(s,q)=>{if(!q)return true;q=q.replace(/\s/g,'');const n=(s.name||'').replace(/\s/g,'');if(/^[ㄱ-ㅎ]+$/.test(q))return cho(n).includes(q);return n.includes(q)||(s.school||'').includes(q)||(s.cls||'').includes(q)};
@@ -548,7 +549,8 @@ function renderStudents(){
 }
 /* 반별 보기 (학습관리만) */
 let vw=ls.get('meta.vw','stu');
-const clsKey=s=>(s.cls||'').trim();
+const clsList=s=>String(s.cls||'').split(/[,，]/).map(x=>x.trim()).filter(Boolean);
+const clsKey=s=>clsList(s)[0]||'';
 function renderClasses(){
   const sw=$('#vsw');sw.hidden=mode==='exam';
   const v=mode==='exam'||$('#q').value.trim()?'stu':vw;
@@ -556,7 +558,7 @@ function renderClasses(){
   $('#stuView').hidden=v!=='stu';$('#clsView').hidden=v!=='cls';
   if(v!=='cls')return;
   const g=new Map();let none=0;
-  for(const s of students.filter(isActive)){const k=clsKey(s);if(!k){none++;continue}if(!g.has(k))g.set(k,[]);g.get(k).push(s)}
+  for(const s of students.filter(isActive)){const ks=clsList(s);if(!ks.length){none++;continue}for(const k of ks){if(!g.has(k))g.set(k,[]);g.get(k).push(s)}}
   const l=[...g.entries()].sort((a,b)=>a[0].localeCompare(b[0],'ko',{numeric:true}));
   $('#cList').innerHTML=(l.length?l.map(([k,ss])=>`<button class="item" data-act="cls" data-id="${esc(k)}"><span class="av">${ss.length}</span><span class="it"><b>${esc(k)}</b><small>${ss.length}명 · ${esc(ss.sort(byName).map(s=>s.name).slice(0,6).join(', '))}${ss.length>6?' 외':''}</small></span></button>`).join(''):'<div class="empty"><p>아직 반이 없습니다.</p><p>‘학생 관리’에서 학생마다 ‘반’ 칸을 채우면(예: 고1 물리 A반) 여기에 반별로 묶입니다.</p></div>')
     +(none&&l.length?`<p class="small" style="margin-top:8px">반이 비어 있는 학생 ${none}명은 ‘학생별’에서 기록하거나, 학생 관리에서 반을 넣어 주세요.</p>`:'');
@@ -567,7 +569,7 @@ let clName='',clStus=[];
 const HWO=['','100','80','60','40','20','0','none'];
 const hwLab=v=>v===''?'과제 –':v==='none'?'과제 없음':v+'%';
 async function openClass(k){
-  clName=k;clStus=students.filter(s=>isActive(s)&&clsKey(s)===k).sort(byName);
+  clName=k;clStus=students.filter(s=>isActive(s)&&clsList(s).includes(k)).sort(byName);
   $('#clTitle').textContent=k+' 수업 기록';$('#clDate').value=today();$('#clTeacher').textContent=me.name;$('#clWho').hidden=!isAdm();
   for(const id of ['#clUnit','#clBody','#clTest','#clMax','#clNext'])$(id).value='';
   segSet('csubj',ls.get('meta.subj',''));$('#clLast').hidden=true;$('#clHwNote').textContent='';
@@ -705,7 +707,7 @@ function openRec(r){
   $('#rDate').value=r?r.date:today();
   $('#rTeacher').textContent=r?(r.teacher||'-'):me.name;$('#rWho').hidden=!isAdm();
   segSet('att',r?r.att:'출석');segSet('subj',r?r.subj:ls.get('meta.subj',''));segSet('mood',r?r.mood:'');
-  if(!r&&!em&&s&&clsKey(s)){const k=clsKey(s);api('/api/class-last?cls='+encodeURIComponent(k)).then(L=>{if(L&&!editRec&&$('#ovRec').hidden===false&&!$('#rUnit').value){if(L.subj)segSet('subj',L.subj);$('#rUnit').value=L.unit||''}}).catch(()=>{})}
+  if(!r&&!em&&s&&clsList(s).length===1){const k=clsKey(s);api('/api/class-last?cls='+encodeURIComponent(k)).then(L=>{if(L&&!editRec&&$('#ovRec').hidden===false&&!$('#rUnit').value){if(L.subj)segSet('subj',L.subj);$('#rUnit').value=L.unit||''}}).catch(()=>{})}
   segSet('hwRate',r?(r.hwRate==='none'?'과제 없음':(r.hwRate!=null&&r.hwRate!==''?r.hwRate+'%':'')):'');
   $('#hwOld').hidden=!(r&&r.hw&&(r.hwRate==null||r.hwRate===''));$('#hwOld').textContent=r&&r.hw?'예전 기록: '+r.hw:'';
 
@@ -819,11 +821,11 @@ $('#sendAll').addEventListener('click',()=>{
 });
 
 /* student form */
-const SF={sName:'name',sSchool:'school',sGrade:'grade',sCls:'cls',sStatus:'status',sPhone:'phone',sMemo:'memo',};
+const SF={sName:'name',sSchool:'school',sGrade:'grade',sCls:'cls',sStatus:'status',sPhone:'phone',sMemo:'memo',sExamSubject:'examSubject'};
 function openSF(s){
   editStu=s||null;const ex=s?s.roster==='exam':mode==='exam';
   $('#sfTitle').textContent=s?'학생 정보 수정':(ex?'시험대비 명단에 학생 추가':'학습관리 명단에 학생 추가');
-  $('#sExamF').hidden=!ex;$('#sExamBooks').value=stuBooks(s).join('\n');
+  $('#sExamF').hidden=!ex;$('#sExamSubjL').hidden=!ex;$('#sClsL').hidden=ex;$('#sExamBooks').value=stuBooks(s).join('\n');
   $('#sTeachersF legend').textContent=ex?'담당 (조교·강사, 여러 명 가능)':'담당 강사 (여러 명 가능)';
   for(const[k,f]of Object.entries(SF))$('#'+k).value=s?(s[f]??(k==='sStatus'?'재원':'')):(k==='sStatus'?'재원':'');
   const sel=new Set(s?(s.teacherIds||[]):(tFilter&&tFilter!=='-'?[tFilter]:[]));

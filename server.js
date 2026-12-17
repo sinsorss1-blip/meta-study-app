@@ -191,21 +191,25 @@ function tplFor(mode) {
   if (S.tplStudyV2Id) return { key: 'study_v2', id: S.tplStudyV2Id };
   return { key: 'study_v1', id: SOL.tpl };
 }
-/* 메시지의 '담당 선생님' = 학생에게 지정된 강사(조교 제외). 시험대비 명단에 강사가 없으면 같은 학생의 수업 명단 강사, 그래도 없으면 원장 */
-function leadFrom(stu, studyTwin) {
+/* 메시지의 '담당 선생님' = 학생에게 지정된 강사(조교 제외). 시험대비 명단에 강사가 없으면 같은 학생의 수업 명단 강사, 그래도 없으면 원장
+   여러 과목을 듣는 학생은 기록을 쓴 사람이 그 학생의 담당 강사면 그 강사 한 명만 */
+const classesOf = s => String((s && s.cls) || '').split(/[,，]/).map(x => x.trim()).filter(Boolean);
+function leadFrom(stu, studyTwin, writerId) {
   const pick = s => ((s && s.teacherIds) || []).map(id => TEACHERS.get(id)).filter(t => t && t.title !== '조교').map(t => t.name);
+  const w = writerId && TEACHERS.get(writerId);
+  if (w && w.title !== '조교' && [stu, studyTwin].some(x => x && (x.teacherIds || []).includes(writerId))) return w.name;
   let n = pick(stu);
   if (!n.length && studyTwin) n = pick(studyTwin);
   return n.length ? n.join(', ') : adminName();
 }
-async function leadOf(stu) {
+async function leadOf(stu, writerId) {
   if (!stu) return adminName();
   let twin = null;
   if (stu.roster === 'exam') {
     const r = await q(`select data from students where coalesce(data->>'roster','study') = 'study' and data->>'name' = $1 and coalesce(data->>'school','') = $2 limit 1`, [stu.name || '', stu.school || '']);
     twin = r.rows[0] && r.rows[0].data;
   }
-  return leadFrom(stu, twin);
+  return leadFrom(stu, twin, writerId);
 }
 async function sendAlimtalk(rec, stu) {
   const to = phoneOf(stu);
@@ -239,7 +243,7 @@ async function sendOne(id, force, user) {
   if (!rec) return { id, ok: false, error: '기록을 찾을 수 없습니다.' };
   if (rec.sent && rec.sendMethod === 'alimtalk' && !force) return { id, ok: false, error: '이미 알림톡으로 보낸 기록입니다.', already: true };
   const stu0 = await getStudent(rec.studentId);
-  const stu = stu0 && { ...stu0, lead: await leadOf(stu0) };
+  const stu = stu0 && { ...stu0, lead: rec.lead || await leadOf(stu0, rec.createdBy) };
   try {
     const r = await sendAlimtalk(rec, stu);
     const at = Date.now(), text = T.message(rec, stu, tplFor(rec.mode).key);
@@ -531,8 +535,10 @@ app.post('/api/records', wrap(async (req, res) => {
   const d = cleanRecord(b); if (!d.date) return res.status(400).json({ error: '날짜가 올바르지 않습니다.' });
   d.studentName = stu.name; d.sendStatus = null;
   d.mode = stu.roster === 'exam' ? 'exam' : 'study';
-  d.cls = d.mode === 'study' ? str(stu.cls, 200) : '';
+  const cl = classesOf(stu); d.cls = d.mode === 'study' && cl.length === 1 ? cl[0] : '';
+  if (d.mode === 'exam') d.examSubject = str(stu.examSubject, 200);
   d.teacher = req.user.name; d.createdBy = req.user.tid || 'admin'; // 작성자 = 로그인한 사람
+  d.lead = await leadOf(stu, req.user.tid); // 메시지 '담당 선생님'
   const id = newId();
   const r = await q('insert into records(id,student_id,date,sent,data) values($1,$2,$3,false,$4) returning *', [id, stu.id, d.date, d]);
   if (d.mode === 'exam') { // 시험 정보는 학생에도 저장해 다음 기록 때 자동으로 채움
@@ -569,6 +575,7 @@ app.post('/api/records/class', wrap(async (req, res) => {
       att: it.att, hwRate: it.hwRate, score: it.score, mood: it.mood, cmt: it.cmt, cls });
     if (!d.date) return res.status(400).json({ error: '날짜가 올바르지 않습니다.' });
     d.studentName = stu.name; d.sendStatus = null; d.mode = 'study';
+    d.lead = await leadOf(stu, req.user.tid);
     d.teacher = req.user.name; d.createdBy = req.user.tid || 'admin';
     const r = await q('insert into records(id,student_id,date,sent,data) values($1,$2,$3,false,$4) returning *', [newId(), stu.id, d.date, d]);
     out.push(recRow(r.rows[0]));

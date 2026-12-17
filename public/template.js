@@ -97,7 +97,7 @@
       fit: ['학습내용', '코멘트', '다음과제'],
       build(r, s) {
         return {
-          '이름': name(r, s), '날짜': fmtDate(r.date), '담당': T(s.lead) || '-', '출결': r.att || '-',
+          '이름': name(r, s), '날짜': fmtDate(r.date), '담당': T(r.lead) || T(s.lead) || '-', '출결': r.att || '-',
           '진도': [r.mode === 'exam' ? T(r.examSubject) : r.subj, r.unit].filter(Boolean).join(' / ') || '-',
           '학습내용': T(r.body) || '-', '테스트': scoreText(r) || '-',
           '과제율': hwText(r) || '-', '다음과제': T(r.next) || '-',
@@ -124,7 +124,7 @@
       fit: ['학습내용', '코멘트', '다음과제'],
       build(r, s) {
         return {
-          '이름': name(r, s), '날짜': fmtDate(r.date), '담당': T(s.lead) || '-', '출결': r.att || '-', '학습내용': T(r.body) || '-', '테스트': scoreText(r) || '-',
+          '이름': name(r, s), '날짜': fmtDate(r.date), '담당': T(r.lead) || T(s.lead) || '-', '출결': r.att || '-', '학습내용': [r.examSubject && `[${T(r.examSubject)}]`, T(r.body)].filter(Boolean).join(' ') || '-', '테스트': scoreText(r) || '-',
           '교재진행': booksText(r, true) || '-', '다음과제': T(r.next) || '-', '코멘트': T(r.cmt) || '-'
         };
       }
