@@ -148,13 +148,15 @@
   const message = (r, s, key) => render(fit(vars(r, s, key), key), key);
 
   /* 수업명에서 과목 뽑기 (예: '고2 물리학1 A반' → '물리학Ⅰ'), 없으면 수업명 그대로 */
+  /* 교재형 수업(오투·하이탑)은 '오투3-1'처럼 붙여서 과목명으로 */
+  const bookName = x => T(x).replace(/^(오투|하이탑)\s+(\d\s*-\s*\d)/, (m0, b, u) => b + u.replace(/\s/g, ''));
   /* 수업명 양식 '요일 시간 과목명/개강일' (예: '일 12:00 생명과학(내신)/0110') */
   function parseClass(name) {
     const n = T(String(name || ''));
     const m = n.match(/^([월화수목금토일]+)\s+(\d{1,2}:\d{2})\s+(.+?)\s*\/\s*(\d{3,4})$/);
-    if (!m) return { day: '', time: '', subject: n, start: '' };
+    if (!m) return { day: '', time: '', subject: bookName(n), start: '' };
     const d = m[4].padStart(4, '0');
-    return { day: m[1], time: m[2], subject: T(m[3]), start: `${+d.slice(0, 2)}/${+d.slice(2)}` };
+    return { day: m[1], time: m[2], subject: bookName(m[3]), start: `${+d.slice(0, 2)}/${+d.slice(2)}` };
   }
   const clsLabel = name => parseClass(name).subject;
   function subjectOf(cls) {
