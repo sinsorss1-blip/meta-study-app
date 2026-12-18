@@ -430,7 +430,7 @@ pre.tpl{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:1
 
 <div class="toast" id="toast" role="status" hidden></div>
 
-<script src="/template.js?v=14"></script>
+<script src="/template.js?v=15"></script>
 <script>
 {
 const T=window.MetaTemplate;
@@ -582,7 +582,7 @@ const ciOf=n=>classes.find(c=>c.name===n);
 const ciLine=n=>{const c=ciOf(n);return c?[c.day,c.time].filter(Boolean).join(' ')+(c.day||c.time?' · ':''):''};
 const ciTeachers=c=>(c.teacherIds||[]).map(tById).filter(Boolean).map(t=>t.title==='원장'?t.name+' 원장':t.name).join(', ');
 let vw=ls.get('meta.vw','stu');
-const clsList=s=>String(s.cls||'').split(/[,，]/).map(x=>x.trim()).filter(Boolean);
+const clsList=s=>T.classesOf(s);
 const clsKey=s=>clsList(s)[0]||'';
 function renderClasses(){
   const sw=$('#vsw');sw.hidden=mode==='exam';

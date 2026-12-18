@@ -174,9 +174,21 @@
     if (/고[23]|고등[23]/.test(g)) return true;
     return /^[23](학년)?$/.test(g) && /고(등학교)?$/.test(sc);
   }
-  const classesOf = s => String((s && s.cls) || '').split(/[,，]/).map(x => x.trim()).filter(Boolean);
+  /* 수업명 정리: 괄호 안 쉼표 주변 공백 없애기 — '통과(물, 생)' → '통과(물,생)' */
+  const normCls = x => T(String(x || '')).replace(/[（]/g, '(').replace(/[）]/g, ')').replace(/\(([^)]*)\)/g, (m, i) => '(' + i.replace(/\s*[,，]\s*/g, ',') + ')');
+  /* 수강 수업 나누기: 괄호 밖의 쉼표에서만 자름 ('통과(물,생)'은 한 수업) */
+  function classesOf(s) {
+    const src = String((s && s.cls) || ''), out = []; let cur = '', depth = 0;
+    for (const ch of src) {
+      if (ch === '(' || ch === '（') depth++;
+      else if ((ch === ')' || ch === '）') && depth > 0) depth--;
+      if ((ch === ',' || ch === '，') && depth === 0) { out.push(cur); cur = ''; } else cur += ch;
+    }
+    out.push(cur);
+    return out.map(normCls).filter(Boolean);
+  }
 
-  const api = { parseClass, clsLabel, subjectOf, isUpper, classesOf, TPL, MAX, TEMPLATE: TPL.study_v1.text, fmtDate, dday, scoreText, hwText, examText, booksOf, booksText, vars, render, fit, message };
+  const api = { parseClass, clsLabel, subjectOf, isUpper, classesOf, normCls, TPL, MAX, TEMPLATE: TPL.study_v1.text, fmtDate, dday, scoreText, hwText, examText, booksOf, booksText, vars, render, fit, message };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.MetaTemplate = api;
 })(typeof self !== 'undefined' ? self : this);

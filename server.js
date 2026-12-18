@@ -18,6 +18,25 @@ const q = (sql, params) => pool.query(sql, params);
 
 /* ---------- 설정 (앱의 '처음 설정' 화면에서 저장, 환경변수가 있으면 그 값이 우선) ---------- */
 const S = {}; // settings 테이블 캐시
+/* 괄호 안 쉼표('통과(물,생)') 때문에 수업이 둘로 쪼개져 저장된 것 바로잡기 — 서버 시작 때마다(여러 번 돌아도 안전) */
+async function repairClasses() {
+  const cls = (await q('select id, data from classes')).rows;
+  for (const r of cls) { const n = T.normCls(r.data.name); if (n !== r.data.name) await q('update classes set data = jsonb_set(data, \'{name}\', to_jsonb($2::text)) where id=$1', [r.id, n]); r.data.name = n; }
+  const byName = new Map(cls.map(r => [r.data.name, r.data]));
+  let fixedS = 0, fixedR = 0;
+  for (const r of (await q(`select id, data from students where coalesce(data->>'roster','study') = 'study'`)).rows) {
+    const names = T.classesOf(r.data);
+    const ids = [...new Set([...(r.data.teacherIds || []), ...names.flatMap(n => (byName.get(n) || {}).teacherIds || [])])];
+    if (ids.length !== (r.data.teacherIds || []).length) { await q('update students set data = jsonb_set(data, \'{teacherIds}\', $2::jsonb) where id=$1', [r.id, JSON.stringify(ids)]); fixedS++; }
+  }
+  const all = [...byName.keys()];
+  for (const r of (await q(`select id, data->>'cls' as c from records where coalesce(data->>'cls','') <> ''`)).rows) {
+    if (byName.has(r.c)) continue;
+    const hit = all.filter(n => n.startsWith(r.c + ',') || n.endsWith(',' + r.c) || n === T.normCls(r.c));
+    if (hit.length === 1) { await q('update records set data = jsonb_set(data, \'{cls}\', to_jsonb($2::text)) where id=$1', [r.id, hit[0]]); fixedR++; }
+  }
+  if (fixedS || fixedR) console.log(`수업 이름 복구: 학생 ${fixedS}명, 기록 ${fixedR}건`);
+}
 async function loadSettings() {
   const r = await q('select key, value from settings');
   for (const row of r.rows) S[row.key] = row.value;
@@ -504,7 +523,7 @@ app.post('/api/classes/bulk', adminOnly, wrap(async (req, res) => {
   const classes = await allClasses();
   let added = 0, updated = 0; const unknown = new Set();
   for (const raw of rows) {
-    const name = str(raw && raw.name, 100); if (!name) continue;
+    const name = T.normCls(str(raw && raw.name, 100)); if (!name) continue;
     const names = String(raw.teachers || '').split(/[\/,·]+/).map(x => x.trim()).filter(Boolean);
     const ids = []; for (const n of names) { const t = teacherByName(n); if (t) ids.push(t.id); else unknown.add(n); }
     const pc = T.parseClass(name);
@@ -737,7 +756,7 @@ app.get('/api/export.csv', wrap(async (req, res) => {
 
 app.use(express.static(path.join(__dirname, 'public'), { maxAge: '1h', setHeaders: (res, p) => { if (/\.(html|js|webmanifest)$/.test(p)) res.set('Cache-Control', 'no-cache'); } }));
 
-migrate().then(loadSettings).then(() => {
+migrate().then(loadSettings).then(() => repairClasses().catch(e => console.error('repairClasses', e))).then(() => {
   detectServerIp();
   app.listen(PORT, () => console.log(`META 시험공부 서버 실행 중: ${PORT} (알림톡 ${ALIM_ON ? '켜짐' : '꺼짐'}, 처음 설정 ${isConfigured() ? '완료' : '대기'})`));
   setInterval(pollDeliveries, Number(env.DELIVERY_POLL_MS) || 60e3); setTimeout(pollDeliveries, 5e3);
