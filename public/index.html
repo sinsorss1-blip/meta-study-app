@@ -591,7 +591,8 @@ function renderClasses(){
   $('#stuView').hidden=v!=='stu';$('#clsView').hidden=v!=='cls';
   if(v!=='cls')return;
   const g=new Map();let none=0;
-  for(const s of students.filter(isActive)){const ks=clsList(s);if(!ks.length){none++;continue}for(const k of ks){if(!g.has(k))g.set(k,[]);g.get(k).push(s)}}
+  const reg=new Set(classes.map(c=>c.name));/* 수업 정보에 없는(종강 등) 수업은 반별 목록에서 뺌 */
+  for(const s of students.filter(isActive)){const ks=clsList(s).filter(k=>!reg.size||reg.has(k));if(!ks.length){none++;continue}for(const k of ks){if(!g.has(k))g.set(k,[]);g.get(k).push(s)}}
   const l=[...g.entries()].sort((a,b)=>clsSort(a[0],b[0]));
   $('#cList').innerHTML=(l.length?l.map(([k,ss])=>`<button class="item" data-act="cls" data-id="${esc(k)}"><span class="av">${ss.length}</span><span class="it"><b>${esc(T.clsLabel(k))}</b><small>${esc(clsWhen(k))}${clsWhen(k)?' · ':''}${ss.length}명 · ${esc(ss.sort(byName).map(s=>s.name).slice(0,6).join(', '))}${ss.length>6?' 외':''}</small></span></button>`).join(''):'<div class="empty"><p>아직 반이 없습니다.</p><p>‘학생 관리’에서 학생마다 ‘반’ 칸을 채우면(예: 고1 물리 A반) 여기에 반별로 묶입니다.</p></div>')
     +(none&&l.length?`<p class="small" style="margin-top:8px">반이 비어 있는 학생 ${none}명은 ‘학생별’에서 기록하거나, 학생 관리에서 반을 넣어 주세요.</p>`:'');
