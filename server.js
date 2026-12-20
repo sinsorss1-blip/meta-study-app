@@ -401,11 +401,26 @@ function hideAuthors(v) {
 const isAdmin = req => req.user.role === 'admin';
 const adminOnly = (req, res, next) => isAdmin(req) ? next() : res.status(403).json({ error: '원장님만 할 수 있는 작업입니다.' });
 const canSee = (req, stu) => !!stu && (isAdmin(req) || (stu.teacherIds || []).includes(req.user.tid));
+/* 강사·조교가 볼 수 있는 기록: 시험대비 기록(담당 학생), 본인이 쓴 기록, 본인 담당 수업의 반별 기록
+   → 같은 학생이라도 원장·다른 강사 수업의 기록은 안 보임 */
+async function myClasses(req) {
+  if (isAdmin(req)) return null;
+  const r = await q(`select data->>'name' as n from classes where data->'teacherIds' ? $1`, [req.user.tid]);
+  return new Set(r.rows.map(x => x.n));
+}
+function recVisible(req, rec, mine) {
+  if (isAdmin(req)) return true;
+  if (!rec) return false;
+  if (rec.mode === 'exam') return true;
+  if (rec.createdBy && rec.createdBy === req.user.tid) return true;
+  return !!(rec.cls && mine && mine.has(rec.cls));
+}
 async function recordFor(req, id) {
   const rec = await getRecord(id);
   if (!rec) return null;
   if (isAdmin(req)) return rec;
-  return canSee(req, await getStudent(rec.studentId)) ? rec : null;
+  if (!canSee(req, await getStudent(rec.studentId))) return null;
+  return recVisible(req, rec, await myClasses(req)) ? rec : null;
 }
 app.use(['/api/settings', '/api/teachers', '/api/export.csv'], (req, res, next) => adminOnly(req, res, next));
 
@@ -480,6 +495,7 @@ app.get('/api/bootstrap', wrap(async (req, res) => {
     q('select * from records where not sent and student_id = any($1) order by date desc, created_at desc limit 500', [ids])
   ]);
   const lastMap = Object.fromEntries(last.rows.map(r => [r.student_id, r.d]));
+  const mine = await myClasses(req);
   const study = (await q(`select data from students where coalesce(data->>'roster','study') = 'study'`)).rows.map(r => r.data);
   const twinOf = d => d.roster === 'exam' ? study.find(x => x.name === d.name && (x.school || '') === (d.school || '')) : null;
   res.json({
@@ -487,7 +503,7 @@ app.get('/api/bootstrap', wrap(async (req, res) => {
     teachers: admin ? teacherList() : [],
     classes: await allClasses(),
     students: s.rows.map(r => ({ ...stuRow(r), lead: leadFrom(r.data, twinOf(r.data)), lastRecordAt: lastMap[r.id] || null })),
-    pending: p.rows.map(recRow),
+    pending: p.rows.map(recRow).filter(x => recVisible(req, x, mine)),
     config: { alimtalk: ALIM_ON, smsFallback: ALIM_ON && !!SOL.from, tpl: { study: tplFor('study').key, exam: tplFor('exam').key } }
   });
 }));
@@ -614,7 +630,8 @@ app.get('/api/records', wrap(async (req, res) => {
   if (!req.query.studentId) return res.status(400).json({ error: 'studentId가 필요합니다.' });
   if (!canSee(req, await getStudent(String(req.query.studentId)))) return res.status(404).json({ error: '학생을 찾을 수 없습니다.' });
   const r = await q('select * from records where student_id=$1 order by date desc, created_at desc limit 1000', [req.query.studentId]);
-  res.json(r.rows.map(recRow));
+  const mine = await myClasses(req);
+  res.json(r.rows.map(recRow).filter(x => recVisible(req, x, mine)));
 }));
 app.post('/api/records', wrap(async (req, res) => {
   const b = req.body || {};
@@ -623,7 +640,9 @@ app.post('/api/records', wrap(async (req, res) => {
   const d = cleanRecord(b); if (!d.date) return res.status(400).json({ error: '날짜가 올바르지 않습니다.' });
   d.studentName = stu.name; d.sendStatus = null;
   d.mode = stu.roster === 'exam' ? 'exam' : 'study';
-  const cl = classesOf(stu); d.cls = d.mode === 'study' && cl.length === 1 ? cl[0] : '';
+  const mineR = await myClasses(req);
+  const cl = classesOf(stu).filter(n => !mineR || mineR.has(n)); // 강사는 본인 수업 중에서
+  d.cls = d.mode === 'study' && cl.length === 1 ? cl[0] : '';
   if (d.mode === 'exam') d.examSubject = str(stu.examSubject, 200);
   d.teacher = req.user.name; d.createdBy = req.user.tid || 'admin'; // 작성자 = 로그인한 사람
   d.lead = await leadOf(stu, req.user.tid); // 메시지 '담당 선생님'
@@ -639,6 +658,8 @@ app.post('/api/records', wrap(async (req, res) => {
 app.get('/api/class-last', wrap(async (req, res) => {
   const cls = str(req.query.cls, 200);
   if (!cls) return res.json(null);
+  const mine0 = await myClasses(req);
+  if (mine0 && !mine0.has(cls)) return res.json(null); // 본인 담당 수업만
   const r = await q(`select r.student_id, r.data from records r where r.data->>'cls' = $1 and coalesce(r.data->>'mode','study') = 'study'
     order by r.date desc, r.created_at desc limit 20`, [cls]);
   for (const row of r.rows) {
@@ -652,6 +673,8 @@ app.post('/api/records/class', wrap(async (req, res) => {
   const b = req.body || {};
   const cls = str(b.cls, 200);
   if (!cls) return res.status(400).json({ error: '반 이름이 없습니다.' });
+  const mine = await myClasses(req);
+  if (mine && !mine.has(cls)) return res.status(403).json({ error: '본인이 담당한 수업만 반별 기록을 쓸 수 있습니다.' });
   const items = Array.isArray(b.items) ? b.items.slice(0, 100) : [];
   if (!items.length) return res.status(400).json({ error: '학생이 없습니다.' });
   const c = b.common || {};
@@ -731,7 +754,8 @@ app.get('/api/sendlog', wrap(async (req, res) => {
   else if (req.query.teacher) { params.push(String(req.query.teacher)); where += ` and student_id in (select id from students where data->'teacherIds' ? $${params.length})`; }
   const r = await q(`select * from records where ${where}
     order by greatest(coalesce((data->>'sentAt')::bigint, 0), coalesce((data->>'failedAt')::bigint, 0)) desc limit 1000`, params);
-  res.json(r.rows.map(recRow));
+  const mine = await myClasses(req);
+  res.json(r.rows.map(recRow).filter(x => recVisible(req, x, mine)));
 }));
 
 /* 엑셀 백업 */
