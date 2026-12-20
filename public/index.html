@@ -331,13 +331,23 @@ pre.tpl{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:1
 <div class="ov" id="ovCi" hidden><div class="sh">
   <div class="shh"><h3>수업 정보</h3><button class="x" data-close aria-label="닫기">×</button></div>
   <div class="shb">
-    <p class="small">한 줄에 수업 하나입니다. 같은 수업명이 이미 있으면 새 내용으로 바뀝니다.<br><b>수업명 · 담당 강사</b> (수업명 양식: 요일 시간 과목명/개강일, 예: 일 12:00 생명과학(내신)/0110)<br>학생 화면에는 과목명만 보이고, 요일·시간·개강일은 반 선택할 때만 보입니다.<br>담당 강사는 ‘강사 관리’에 등록한 이름으로 적고, 여러 명이면 / 로 나눕니다. 담당 강사가 바뀌면 그 수업 학생들의 담당도 함께 바뀝니다.</p>
-    <textarea id="ciT" rows="7" placeholder="일 12:00 생명과학(내신)/0110	박강사"></textarea>
+    <p class="small">한 줄에 수업 하나입니다. 같은 수업명이 이미 있으면 새 내용으로 바뀝니다.<br><b>수업명 · 담당 강사 · 조교(선택)</b> (수업명 양식: 요일 시간 과목명/개강일, 예: 일 12:00 생명과학(내신)/0110)<br>조교는 아래 목록의 ‘조교 지정’으로 수업마다 골라도 됩니다. 조교는 그 반 기록만 쓰고 카톡 전송은 못 합니다.<br>학생 화면에는 과목명만 보이고, 요일·시간·개강일은 반 선택할 때만 보입니다.<br>담당 강사는 ‘강사 관리’에 등록한 이름으로 적고, 여러 명이면 / 로 나눕니다. 담당 강사가 바뀌면 그 수업 학생들의 담당도 함께 바뀝니다.</p>
+    <textarea id="ciT" rows="7" placeholder="일 12:00 생명과학(내신)/0110	박강사	김조교"></textarea>
     <p class="small" id="ciInfo"></p>
     <button class="btn pri big" id="ciGo">수업 정보 저장</button>
     <div class="vh" style="margin:14px 0 0"><h3 style="margin:0;font-size:17px">등록된 수업</h3><span class="small" id="ciCnt"></span></div>
     <div style="display:flex;gap:8px;align-items:center"><label class="chk" style="margin:0;flex:1"><input type="checkbox" id="ciAll">모두 선택</label><button class="btn" id="ciDel" style="background:var(--hot);color:#fff;border-color:var(--hot)">선택 삭제</button></div>
     <div class="list" id="ciList"></div>
+  </div>
+</div></div>
+
+<div class="ov" id="ovCiA" hidden><div class="sh">
+  <div class="shh"><h3 id="ciaT">조교 지정</h3><button class="x" data-close aria-label="닫기">×</button></div>
+  <div class="shb">
+    <p class="small">고른 조교는 로그인하면 이 반이 보이고, 반별 기록과 학생별 기록을 쓸 수 있습니다. 카톡 전송은 담당 강사나 원장님이 합니다.</p>
+    <div class="seg" id="ciaList"></div>
+    <p class="small" id="ciaNone" hidden>‘강사 관리’에 구분을 ‘조교’로 등록한 사람이 없습니다.</p>
+    <div class="foot"><button class="btn pri big" id="ciaGo">저장</button></div>
   </div>
 </div></div>
 
@@ -547,7 +557,7 @@ document.querySelector('.modes').addEventListener('click',e=>{const b=e.target.c
 applyMode();
 function renderCfg(){
   const t=$('#alimTag');t.hidden=false;t.textContent=cfg.alimtalk?'알림톡 켜짐':'알림톡 준비 중';t.className='alim'+(cfg.alimtalk?' on':'');
-  $('#sendHelp').textContent=cfg.alimtalk?'저장한 기록이 여기에 쌓입니다. ‘카톡 보내기’를 누르면 학부모 휴대폰으로 알림톡이 바로 갑니다.':'저장한 기록이 여기에 쌓입니다. 알림톡 설정 전까지는 문구를 복사해 학부모 채팅방에 붙여넣고 ‘전송 완료’로 표시하세요.';
+  $('#sendHelp').textContent=isAsst()?'저장한 기록이 여기에 쌓입니다. 조교는 전송할 수 없고, 담당 강사나 원장님이 확인 후 보냅니다.':cfg.alimtalk?'저장한 기록이 여기에 쌓입니다. ‘카톡 보내기’를 누르면 학부모 휴대폰으로 알림톡이 바로 갑니다.':'저장한 기록이 여기에 쌓입니다. 알림톡 설정 전까지는 문구를 복사해 학부모 채팅방에 붙여넣고 ‘전송 완료’로 표시하세요.';
 }
 
 /* students */
@@ -581,6 +591,8 @@ function renderStudents(){
 const ciOf=n=>classes.find(c=>c.name===n);
 const ciLine=n=>{const c=ciOf(n);return c?[c.day,c.time].filter(Boolean).join(' ')+(c.day||c.time?' · ':''):''};
 const ciTeachers=c=>(c.teacherIds||[]).map(tById).filter(Boolean).map(t=>t.title==='원장'?t.name+' 원장':t.name).join(', ');
+const ciAssts=c=>(c.assistantIds||[]).map(tById).filter(Boolean).map(t=>t.name).join(', ');
+const isAsst=()=>me.role!=='admin'&&me.title==='조교';
 let vw=ls.get('meta.vw','stu');
 const clsList=s=>T.classesOf(s);
 const clsKey=s=>clsList(s)[0]||'';
@@ -591,7 +603,7 @@ function renderClasses(){
   $('#stuView').hidden=v!=='stu';$('#clsView').hidden=v!=='cls';
   if(v!=='cls')return;
   const g=new Map();let none=0;
-  const reg=new Set(classes.filter(c=>isAdm()||(c.teacherIds||[]).includes(me.tid)).map(c=>c.name));/* 강사는 본인 담당 수업만, 수업 정보에 없는(종강 등) 수업은 뺌 */
+  const reg=new Set(classes.filter(c=>isAdm()||(c.teacherIds||[]).includes(me.tid)||(c.assistantIds||[]).includes(me.tid)).map(c=>c.name));/* 강사는 본인 담당 수업만, 수업 정보에 없는(종강 등) 수업은 뺌 */
   const limit=!isAdm()||classes.length>0;
   for(const s of students.filter(isActive)){const ks=clsList(s).filter(k=>!limit||reg.has(k));if(!ks.length){none++;continue}for(const k of ks){if(!g.has(k))g.set(k,[]);g.get(k).push(s)}}
   const l=[...g.entries()].sort((a,b)=>clsSort(a[0],b[0]));
@@ -640,7 +652,8 @@ $('#clF').addEventListener('submit',async e=>{
     if(common.subj)ls.set('meta.subj',common.subj);
     close('ovClass');await refresh();
     const ids=j.records.filter(r=>phoneOk((students.find(s=>s.id===r.studentId)||{}).phone)).map(r=>r.id);
-    if(cfg.alimtalk&&ids.length)confirmDlg(`${j.records.length}명 기록을 저장했습니다`,`지금 알림톡 ${ids.length}건을 바로 보낼까요? 나중에 보내려면 ‘전송 대기’에서 확인 후 보내면 됩니다.`,'지금 보내기',async()=>{
+    if(isAsst()){toast(`${j.records.length}명 기록을 저장했습니다. 담당 강사나 원장님이 확인 후 보냅니다.`);location.hash='send'}
+    else if(cfg.alimtalk&&ids.length)confirmDlg(`${j.records.length}명 기록을 저장했습니다`,`지금 알림톡 ${ids.length}건을 바로 보낼까요? 나중에 보내려면 ‘전송 대기’에서 확인 후 보내면 됩니다.`,'지금 보내기',async()=>{
       try{const r=await api('/api/send-batch',{method:'POST',body:{ids}});toast(`보냄 ${r.ok}건${r.failed?` · 실패 ${r.failed}건`:''}`)}catch(er){fail(er)}finally{refresh()}
     },false);
     else{toast(`${j.records.length}명 기록을 저장했습니다. ‘전송 대기’에서 보내세요.`);location.hash='send'}
@@ -689,7 +702,7 @@ function recCard(r,withName){
   ${r.sent&&dState(r)==='sms'?`<p class="hint">카카오톡으로 못 받아 문자로 갔습니다${r.delivery.reason?` (${esc(r.delivery.reason)})`:''}.</p>`:''}
   ${r.unit?`<p class="unit">${esc(r.unit)}</p>`:''}${r.body?`<p class="body">${esc(r.body)}</p>`:''}${r.review?`<p class="body"><b>보완:</b> ${esc(r.review)}</p>`:''}
   ${chips.length?`<div class="rf">${chips.map(x=>`<span>${esc(x)}</span>`).join('')}</div>`:''}
-  <div class="ra"><button class="btn kk" data-act="msg" data-id="${esc(r.id)}">${cfg.alimtalk&&!r.sent?(r.sendStatus==='failed'?'다시 보내기 / 문자':'카톡 보내기'):'카톡 문구'}</button><button class="btn" data-act="redit" data-id="${esc(r.id)}">수정</button><button class="btn ghost" data-act="rdel" data-id="${esc(r.id)}">삭제</button></div>
+  <div class="ra"><button class="btn kk" data-act="msg" data-id="${esc(r.id)}">${isAsst()?'문구 미리보기':cfg.alimtalk&&!r.sent?(r.sendStatus==='failed'?'다시 보내기 / 문자':'카톡 보내기'):'카톡 문구'}</button><button class="btn" data-act="redit" data-id="${esc(r.id)}">수정</button><button class="btn ghost" data-act="rdel" data-id="${esc(r.id)}">삭제</button></div>
 </article>`;
 }
 function renderPending(){
@@ -698,7 +711,7 @@ function renderPending(){
   const b=$('#pBadge');b.textContent=pm.length;b.hidden=!pm.length;
   const l=pm.slice().sort(cmpRec);
   const sendable=l.filter(r=>phoneOk((students.find(s=>s.id===r.studentId)||{}).phone));
-  const sa=$('#sendAll');sa.hidden=!(cfg.alimtalk&&sendable.length);sa.textContent=`모두 보내기 (${sendable.length}건)`;
+  const sa=$('#sendAll');sa.hidden=isAsst()||!(cfg.alimtalk&&sendable.length);sa.textContent=`모두 보내기 (${sendable.length}건)`;
   $('#pList').innerHTML=l.length?l.map(r=>recCard(r,true)).join(''):'<p class="empty">전송 대기 중인 기록이 없습니다.</p>';
 }
 function renderStuHead(){
@@ -804,6 +817,7 @@ const isIOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='M
 function smsHref(phone,text){const n=String(phone||'').replace(/\D/g,'');return `sms:${n}${isIOS?'&':'?'}body=${encodeURIComponent(text)}`}
 function msgActs(){
   const r=msgRec,s=students.find(x=>x.id===r.studentId)||{},a=$('#msgActs'),h=$('#msgHelp');
+  if(isAsst()){h.textContent=r.sent?'학부모님께 보낸 내용입니다.':'이렇게 나갈 예정입니다. 조교는 전송할 수 없고, 담당 강사나 원장님이 확인 후 보냅니다.';a.innerHTML='';return}
   if(cfg.alimtalk){
     const ok=phoneOk(s.phone);
     if(r.sent&&r.sendMethod==='alimtalk'){
@@ -1002,14 +1016,21 @@ $('#cpGo').addEventListener('click',async()=>{
 
 /* 수업 정보 */
 /* 두 가지 양식: ① 수업명[탭 담당 강사]  (수업명 = '요일 시간 과목명/개강일')  ② 요일·시간·수업명·담당 강사 */
-const parseCi=t=>t.split(/\r?\n/).map(l=>l.trim()).filter(Boolean).map(l=>l.split('\t').map(x=>x.trim())).map(c=>T.parseClass(c[0]).day?{day:'',time:'',name:c[0],teachers:c[1]||''}:c.length>=3?{day:c[0],time:c[1],name:c[2],teachers:c[3]||''}:null).filter(c=>c&&c.name&&c.name!=='수업명');
+const parseCi=t=>t.split(/\r?\n/).map(l=>l.trim()).filter(Boolean).map(l=>l.split('\t').map(x=>x.trim())).map(c=>T.parseClass(c[0]).day?{day:'',time:'',name:c[0],teachers:c[1]||'',assistants:c[2]||''}:c.length>=3?{day:c[0],time:c[1],name:c[2],teachers:c[3]||'',assistants:c[4]||''}:null).filter(c=>c&&c.name&&c.name!=='수업명');
 function renderCi(){
   const l=classes.slice().sort((a,b)=>clsSort(a.name,b.name));
   $('#ciCnt').textContent=l.length+'개';
   $('#ciList').innerHTML=l.length?l.map(c=>{const n=allStudents.filter(s=>(s.roster||'study')==='study'&&isActive(s)&&T.classesOf(s).includes(c.name)).length;
-    return `<div class="trow"><input type="checkbox" data-cisel="${esc(c.id)}" aria-label="선택" style="width:22px;height:22px;accent-color:var(--hot)"><b>${esc(T.clsLabel(c.name))}</b><span class="small">${esc(clsWhen(c.name))}</span><span class="tag">${esc(ciTeachers(c)||'담당 없음')}</span><span class="small">학생 ${n}명</span><button class="btn" data-ci="${esc(c.id)}">삭제</button></div>`}).join(''):'<p class="empty">아직 등록된 수업이 없습니다.</p>';
+    return `<div class="trow"><input type="checkbox" data-cisel="${esc(c.id)}" aria-label="선택" style="width:22px;height:22px;accent-color:var(--hot)"><b>${esc(T.clsLabel(c.name))}</b><span class="small">${esc(clsWhen(c.name))}</span><span class="tag">${esc(ciTeachers(c)||'담당 없음')}</span><button class="btn" data-ciasst="${esc(c.id)}" style="min-height:36px;padding:0 10px">${ciAssts(c)?'조교 '+esc(ciAssts(c)):'조교 지정'}</button><span class="small">학생 ${n}명</span><button class="btn" data-ci="${esc(c.id)}">삭제</button></div>`}).join(''):'<p class="empty">아직 등록된 수업이 없습니다.</p>';
 }
 $('#ciBtn').addEventListener('click',()=>{$('#ciT').value='';$('#ciInfo').textContent='';$('#ciAll').checked=false;renderCi();open('ovCi')});
+let ciaId=null;
+$('#ciList').addEventListener('click',e=>{const b=e.target.closest('[data-ciasst]');if(!b)return;const c=classes.find(x=>x.id===b.dataset.ciasst);if(!c)return;ciaId=c.id;
+  $('#ciaT').textContent=T.clsLabel(c.name)+' · '+(clsWhen(c.name)||'')+' 조교';const as=teachers.filter(t=>t.title==='조교'&&t.active),sel=new Set(c.assistantIds||[]);
+  $('#ciaList').innerHTML=as.map(t=>`<button type="button" data-tid="${esc(t.id)}" aria-pressed="${sel.has(t.id)}">${esc(t.name)}</button>`).join('');$('#ciaNone').hidden=!!as.length;open('ovCiA')});
+$('#ciaList').addEventListener('click',e=>{const b=e.target.closest('[data-tid]');if(b)b.setAttribute('aria-pressed',String(b.getAttribute('aria-pressed')!=='true'))});
+$('#ciaGo').addEventListener('click',async()=>{const ids=[...document.querySelectorAll('#ciaList [aria-pressed="true"]')].map(b=>b.dataset.tid);
+  try{await api('/api/classes/'+ciaId+'/assistants',{method:'PUT',body:{assistantIds:ids}});close('ovCiA');toast(ids.length?'조교를 지정했습니다.':'조교 지정을 뺐습니다.');await refresh();renderCi()}catch(e){fail(e)}});
 $('#ciAll').addEventListener('change',e=>document.querySelectorAll('#ciList [data-cisel]').forEach(x=>{x.checked=e.target.checked}));
 $('#ciDel').addEventListener('click',()=>{const ids=[...document.querySelectorAll('#ciList [data-cisel]:checked')].map(x=>x.dataset.cisel);if(!ids.length)return toast('지울 수업을 골라 주세요.');
   confirmDlg(`수업 ${ids.length}개를 지울까요?`,'수업 정보(요일·시간·담당)만 지워집니다. 학생의 수강 수업 이름과 담당 지정, 기록은 그대로 남습니다. 되돌릴 수 없습니다.','삭제',async()=>{try{const j=await api('/api/classes/delete',{method:'POST',body:{ids}});toast(`수업 ${j.deleted}개를 지웠습니다.`);$('#ciAll').checked=false;await refresh();renderCi()}catch(er){fail(er)}},true)});

@@ -26,7 +26,7 @@ async function repairClasses() {
   let fixedS = 0, fixedR = 0;
   for (const r of (await q(`select id, data from students where coalesce(data->>'roster','study') = 'study'`)).rows) {
     const names = T.classesOf(r.data);
-    const ids = [...new Set([...(r.data.teacherIds || []), ...names.flatMap(n => (byName.get(n) || {}).teacherIds || [])])];
+    const ids = [...new Set([...(r.data.teacherIds || []), ...names.flatMap(n => { const c = byName.get(n) || {}; return [...(c.teacherIds || []), ...(c.assistantIds || [])]; })])];
     if (ids.length !== (r.data.teacherIds || []).length) { await q('update students set data = jsonb_set(data, \'{teacherIds}\', $2::jsonb) where id=$1', [r.id, JSON.stringify(ids)]); fixedS++; }
   }
   const all = [...byName.keys()];
@@ -226,6 +226,16 @@ function leadFrom(stu, studyTwin, writerId) {
   if (!n.length && studyTwin) n = pick(studyTwin);
   return n.length ? n.join(', ') : adminName();
 }
+/* 반 기록이면 그 수업 담당 강사(원장 포함, 조교 제외)가 '담당 선생님' */
+async function leadForRec(stu, writerId, cls) {
+  if (cls) {
+    const r = await q(`select data from classes where data->>'name' = $1`, [cls]);
+    const c = r.rows[0] && r.rows[0].data;
+    const n = ((c && c.teacherIds) || []).map(id => id === ADMIN_ID ? adminName() : (TEACHERS.get(id) || {}).name).filter(Boolean);
+    if (n.length) return n.join(', ');
+  }
+  return leadOf(stu, writerId);
+}
 async function leadOf(stu, writerId) {
   if (!stu) return adminName();
   let twin = null;
@@ -405,7 +415,7 @@ const canSee = (req, stu) => !!stu && (isAdmin(req) || (stu.teacherIds || []).in
    → 같은 학생이라도 원장·다른 강사 수업의 기록은 안 보임 */
 async function myClasses(req) {
   if (isAdmin(req)) return null;
-  const r = await q(`select data->>'name' as n from classes where data->'teacherIds' ? $1`, [req.user.tid]);
+  const r = await q(`select data->>'name' as n from classes where data->'teacherIds' ? $1 or data->'assistantIds' ? $1`, [req.user.tid]);
   return new Set(r.rows.map(x => x.n));
 }
 function recVisible(req, rec, mine) {
@@ -522,7 +532,8 @@ const teacherByName = n => {
   return all.find(t => t.name === raw) || all.find(t => `${t.name} ${t.title}` === raw || cut(t.name) === cut(raw));
 };
 const allClasses = async () => (await q('select id, data from classes')).rows.map(r => ({ id: r.id, ...r.data }));
-const classTeachers = (classes, names) => [...new Set(names.flatMap(n => (classes.find(c => c.name === n) || {}).teacherIds || []))];
+const classMembers = c => [...((c && c.teacherIds) || []), ...((c && c.assistantIds) || [])];
+const classTeachers = (classes, names) => [...new Set(names.flatMap(n => classMembers(classes.find(c => c.name === n))))];
 /* 수업 담당 강사가 바뀌면 그 수업 학생들의 담당에도 반영 */
 async function syncClassTeachers(name, oldIds, newIds) {
   const classes = await allClasses();
@@ -540,13 +551,14 @@ app.post('/api/classes/bulk', adminOnly, wrap(async (req, res) => {
   let added = 0, updated = 0; const unknown = new Set();
   for (const raw of rows) {
     const name = T.normCls(str(raw && raw.name, 100)); if (!name) continue;
-    const names = String(raw.teachers || '').split(/[\/,·]+/).map(x => x.trim()).filter(Boolean);
-    const ids = []; for (const n of names) { const t = teacherByName(n); if (t) ids.push(t.id); else unknown.add(n); }
+    /* 강사 칸·조교 칸 어디에 적어도 '강사 관리'의 구분(강사/조교)대로 나눠 넣음 */
+    const names = [raw.teachers, raw.assistants].flatMap(x => String(x || '').split(/[\/,·]+/)).map(x => x.trim()).filter(Boolean);
+    const ids = [], aids = []; for (const n of names) { const t = teacherByName(n); if (!t) unknown.add(n); else (t.title === '조교' ? aids : ids).push(t.id); }
     const pc = T.parseClass(name);
-    const d = { name, day: str(raw.day, 50) || pc.day, time: str(raw.time, 50) || pc.time, teacherIds: [...new Set(ids)] };
+    const d = { name, day: str(raw.day, 50) || pc.day, time: str(raw.time, 50) || pc.time, teacherIds: [...new Set(ids)], assistantIds: [...new Set(aids)] };
     const old = classes.find(c => c.name === name);
-    if (old) { await q('update classes set data=$2 where id=$1', [old.id, d]); updated++; await syncClassTeachers(name, old.teacherIds || [], d.teacherIds); }
-    else { const id = newId(); await q('insert into classes(id,data) values($1,$2)', [id, d]); classes.push({ id, ...d }); added++; await syncClassTeachers(name, [], d.teacherIds); }
+    if (old) { await q('update classes set data=$2 where id=$1', [old.id, d]); updated++; await syncClassTeachers(name, classMembers(old), classMembers(d)); }
+    else { const id = newId(); await q('insert into classes(id,data) values($1,$2)', [id, d]); classes.push({ id, ...d }); added++; await syncClassTeachers(name, [], classMembers(d)); }
   }
   res.json({ added, updated, unknown: [...unknown] });
 }));
@@ -554,6 +566,17 @@ app.post('/api/classes/delete', adminOnly, wrap(async (req, res) => {
   const ids = Array.isArray(req.body && req.body.ids) ? req.body.ids.map(String).slice(0, 1000) : [];
   const r = ids.length ? await q('delete from classes where id = any($1::text[])', [ids]) : { rowCount: 0 };
   res.json({ deleted: r.rowCount });
+}));
+/* 수업 하나의 조교 지정 */
+app.put('/api/classes/:id/assistants', adminOnly, wrap(async (req, res) => {
+  const r = await q('select data from classes where id=$1', [req.params.id]);
+  if (!r.rows[0]) return res.status(404).json({ error: '수업을 찾을 수 없습니다.' });
+  const old = r.rows[0].data;
+  const aids = [...new Set((Array.isArray(req.body && req.body.assistantIds) ? req.body.assistantIds : []).map(String))].filter(id => (TEACHERS.get(id) || {}).title === '조교');
+  const d = { ...old, assistantIds: aids };
+  await q('update classes set data=$2 where id=$1', [req.params.id, d]);
+  await syncClassTeachers(old.name, classMembers(old), classMembers(d));
+  res.json({ id: req.params.id, ...d });
 }));
 app.delete('/api/classes/:id', adminOnly, wrap(async (req, res) => {
   await q('delete from classes where id=$1', [req.params.id]); res.json({ ok: true });
@@ -645,7 +668,7 @@ app.post('/api/records', wrap(async (req, res) => {
   d.cls = d.mode === 'study' && cl.length === 1 ? cl[0] : '';
   if (d.mode === 'exam') d.examSubject = str(stu.examSubject, 200);
   d.teacher = req.user.name; d.createdBy = req.user.tid || 'admin'; // 작성자 = 로그인한 사람
-  d.lead = await leadOf(stu, req.user.tid); // 메시지 '담당 선생님'
+  d.lead = await leadForRec(stu, req.user.tid, d.cls); // 메시지 '담당 선생님'
   const id = newId();
   const r = await q('insert into records(id,student_id,date,sent,data) values($1,$2,$3,false,$4) returning *', [id, stu.id, d.date, d]);
   if (d.mode === 'exam') { // 시험 정보는 학생에도 저장해 다음 기록 때 자동으로 채움
@@ -686,7 +709,7 @@ app.post('/api/records/class', wrap(async (req, res) => {
       att: it.att, hwRate: it.hwRate, score: it.score, mood: it.mood, cmt: it.cmt, cls });
     if (!d.date) return res.status(400).json({ error: '날짜가 올바르지 않습니다.' });
     d.studentName = stu.name; d.sendStatus = null; d.mode = 'study';
-    d.lead = await leadOf(stu, req.user.tid);
+    d.lead = await leadForRec(stu, req.user.tid, cls);
     d.teacher = req.user.name; d.createdBy = req.user.tid || 'admin';
     const r = await q('insert into records(id,student_id,date,sent,data) values($1,$2,$3,false,$4) returning *', [newId(), stu.id, d.date, d]);
     out.push(recRow(r.rows[0]));
@@ -709,6 +732,10 @@ app.delete('/api/records/:id', wrap(async (req, res) => {
 }));
 
 /* 직접 보낸 경우(복사·붙여넣기) 전송 표시 */
+/* 조교는 기록만, 전송은 강사·원장 */
+const isAssistant = req => req.user.role !== 'admin' && (TEACHERS.get(req.user.tid) || {}).title === '조교';
+app.use(['/api/records/:id/mark', '/api/records/:id/send', '/api/send-batch'], (req, res, next) =>
+  isAssistant(req) ? res.status(403).json({ error: '조교는 전송할 수 없습니다. 담당 강사나 원장님이 확인 후 보냅니다.' }) : next());
 app.post('/api/records/:id/mark', wrap(async (req, res) => {
   if (!await recordFor(req, req.params.id)) return res.status(404).json({ error: '기록을 찾을 수 없습니다.' });
   const sent = !!(req.body && req.body.sent);
