@@ -356,7 +356,7 @@ function feedUser(token) {
   const te = TEACHERS.get(uid);
   return te && te.active ? { role: 'teacher', tid: uid } : null;
 }
-const FEEDS = { 'all.ics': ['', '메타 보강'], 'normal.ics': ['normal', '메타 평상시 보강'], 'exam.ics': ['exam', '메타 시험대비 보강'] };
+const FEEDS = { 'all.ics': ['', '메타 보강'], 'normal.ics': ['normal', '메타 학습관리 보강'], 'exam.ics': ['exam', '메타 시험대비 보강'] };
 app.get('/cal/:token/:file', wrap(async (req, res) => {
   const user = feedUser(req.params.token), f = FEEDS[req.params.file];
   if (!user || !f) return res.status(404).send('Not found');

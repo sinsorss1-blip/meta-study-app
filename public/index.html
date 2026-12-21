@@ -118,9 +118,9 @@ h2{font-size:20px;margin:0;font-weight:800}
   </section>
 
   <section id="v-makeup" hidden>
-    <div class="vh"><h2>보강 일정</h2><button class="btn" id="mkCalBtn">캘린더 연동</button></div>
-    <p class="mute">한 줄로 쓰거나 말하면 날짜·시간을 알아서 읽어 캘린더에 넣습니다.</p>
-    <div class="seg mkk" id="mkKind" role="group" aria-label="보강 구분"><button type="button" data-k="normal">평상시 보강</button><button type="button" data-k="exam">시험대비 보강</button></div>
+    <div class="vh"><h2 id="mkTitle">보강 일정</h2><button class="btn" id="mkCalBtn">캘린더 연동</button></div>
+    <p class="mute">한 줄로 쓰거나 말하면 날짜·시간을 알아서 읽어 캘린더에 넣습니다. 학습관리·시험대비는 맨 위 전환 버튼을 따릅니다.</p>
+    <div class="seg mkk" id="mkKind" hidden role="group" aria-label="보강 구분"><button type="button" data-k="normal">평상시 보강</button><button type="button" data-k="exam">시험대비 보강</button></div>
     <form id="mkF" class="mkbox" autocomplete="off">
       <textarea id="mkT" rows="2" enterkeyhint="done" placeholder="예: 김민수 12/24 저녁 7시 보강&#10;다음주 목요일 3시 반 이서연" aria-label="보강 내용"></textarea>
       <button type="button" class="mic" id="mkMic" aria-label="말로 입력" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
@@ -129,7 +129,7 @@ h2{font-size:20px;margin:0;font-weight:800}
     <div class="mkprev" id="mkPrev" hidden></div>
     <button class="btn pri big" id="mkGo" disabled style="margin-top:10px">캘린더에 넣기</button>
     <div class="vh"><h2 style="font-size:17px">예정된 보강</h2><span class="mute" id="mkCount" style="margin:0"></span></div>
-    <div class="seg" id="mkFilter" role="group" aria-label="구분별 보기" style="margin-bottom:10px"><button type="button" data-f="" aria-pressed="true">전체</button><button type="button" data-f="normal" aria-pressed="false">평상시</button><button type="button" data-f="exam" aria-pressed="false">시험대비 명단</button></div>
+    <div class="seg" id="mkFilter" hidden role="group" aria-label="구분별 보기" style="margin-bottom:10px"><button type="button" data-f="" aria-pressed="true">전체</button><button type="button" data-f="normal" aria-pressed="false">평상시</button><button type="button" data-f="exam" aria-pressed="false">시험대비 명단</button></div>
     <p class="small" id="mkRosterHelp" hidden style="margin:0 0 8px">시험대비 보강을 날짜(요일)·시간대별 명단으로 묶어 보여 줍니다. 이름을 누르면 수정·삭제할 수 있습니다.</p>
     <div class="list" id="mkList"><p class="empty">불러오는 중…</p></div>
     <button class="btn" id="mkCopy" hidden style="margin-top:10px">명단 글로 복사</button>
@@ -305,7 +305,7 @@ pre.tpl{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:1
   <div class="shh"><h3>보강 일정 수정</h3><button class="x" data-close aria-label="닫기">×</button></div>
   <form class="shb" id="mkEF" autocomplete="off">
     <label>이름 · 내용<input id="meName" required maxlength="80"></label>
-    <fieldset><legend>구분</legend><div class="seg" id="meKind"><button type="button" data-k="normal">평상시 보강</button><button type="button" data-k="exam">시험대비 보강</button></div></fieldset>
+    <fieldset><legend>구분</legend><div class="seg" id="meKind"><button type="button" data-k="normal">학습관리 보강</button><button type="button" data-k="exam">시험대비 보강</button></div></fieldset>
     <div class="row2"><label>날짜<input type="date" id="meDate" required></label><label>시작 시간<input type="time" id="meTime" required step="300"></label></div>
     <label>걸리는 시간<select id="meDur"></select></label>
     <label>메모 (캘린더 일정 설명에 들어갑니다)<textarea id="meMemo" rows="2" maxlength="500" placeholder="예: 3단원 보충, 2강의실"></textarea></label>
@@ -317,7 +317,7 @@ pre.tpl{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:1
 <div class="ov" id="ovCal" hidden><div class="sh">
   <div class="shh"><h3>캘린더 연동</h3><button class="x" data-close aria-label="닫기">×</button></div>
   <div class="shb">
-    <p class="small">아래에서 한 번만 추가해 두면, 앱에 넣은 보강이 캘린더에 자동으로 나타납니다(수정·삭제도 따라갑니다). <b>평상시</b>와 <b>시험대비</b>를 따로 추가하면 캘린더에서 색을 다르게 줄 수 있습니다.</p>
+    <p class="small">아래에서 한 번만 추가해 두면, 앱에 넣은 보강이 캘린더에 자동으로 나타납니다(수정·삭제도 따라갑니다). <b>학습관리</b>와 <b>시험대비</b>를 따로 추가하면 캘린더에서 색을 다르게 줄 수 있습니다.</p>
     <p class="who" id="calWho"></p>
     <div id="calFeeds" style="display:grid;gap:10px"></div>
     <p class="small"><b>아이폰</b>: ‘아이폰 캘린더에 추가’ → 구독. 더 자주 받아오려면 설정 → 캘린더 → 계정 → 데이터 업데이트에서 주기를 줄이세요.<br><b>구글 캘린더</b>: 주소로 추가한 캘린더는 구글이 몇 시간~하루에 한 번만 읽어 갑니다. 넣자마자 보이게 하려면 원장님이 아래 ‘구글 캘린더 바로 기입’을 켜 주세요.<br>이 주소를 아는 사람은 보강 일정(이름·시간)을 볼 수 있으니 밖으로 공유하지 마세요.</p>
@@ -536,7 +536,7 @@ pre.tpl{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:1
 <div class="toast" id="toast" role="status" hidden></div>
 
 <script src="/template.js?v=15"></script>
-<script src="/makeup.js?v=1"></script>
+<script src="/makeup.js?v=2"></script>
 <script>
 {
 const T=window.MetaTemplate;
@@ -1187,10 +1187,9 @@ function mkStudent(name,kind){
 }
 function mkPreview(){
   const text=$('#mkT').value.trim(),box=$('#mkPrev');
-  if(!text){box.hidden=true;mkParsed=null;$('#mkGo').disabled=true;if(!mkKindTouched)mkSetKind(mode==='exam'?'exam':'normal');return}
+  if(!text){box.hidden=true;mkParsed=null;$('#mkGo').disabled=true;return}
   const p=MK.parse(text);
-  if(p.kind&&!mkKindTouched)mkSetKind(p.kind);
-  else if(p.kind&&p.kind!==mkKind)mkSetKind(p.kind);
+  mkSetKind(mode==='exam'?'exam':'normal');/* 구분은 위쪽 학습관리/시험대비 전환을 그대로 따름 */
   const kind=mkKind,miss=[];
   if(!p.name)miss.push('이름');if(!p.date)miss.push('날짜');if(!p.time)miss.push('시간');
   const stu=mkStudent(p.name,kind);
@@ -1269,7 +1268,8 @@ $('#mkFilter').addEventListener('click',e=>{const b=e.target.closest('[data-f]')
 $('#mkCopy').addEventListener('click',async()=>{const t=today(),txt=mkRosterText(mks.filter(x=>x.kind==='exam'&&x.date>=t));try{await navigator.clipboard.writeText(txt);toast('시험대비 보강 명단을 복사했습니다.')}catch(er){prompt('아래 명단을 복사하세요.',txt)}});
 $('#mkPastBtn').addEventListener('click',()=>{const p=$('#mkPast');p.hidden=!p.hidden;$('#mkPastBtn').textContent=p.hidden?'지난 보강 보기 (최근 30일)':'지난 보강 접기'});
 let mkModeSeen='';
-const mkEnter=()=>{if(location.hash!=='#makeup')return;if(!$('#mkT').value.trim()&&!mkKindTouched)mkSetKind(mode==='exam'?'exam':'normal');if(mkModeSeen!==mode){mkModeSeen=mode;mkSetFilter(mode==='exam'?'exam':'')}loadMk()};
+const mkEnter=()=>{const ex=mode==='exam';$('#mkTitle').textContent=ex?'시험대비 보강':'학습관리 보강';$('#mkT').placeholder=ex?'예: 김민수 12/24 저녁 7시\n다음주 목요일 3시 반 이서연':'예: 김민수 12/24 저녁 7시 보강\n다음주 목요일 3시 반 이서연';
+  mkSetKind(ex?'exam':'normal');mkSetFilter(ex?'exam':'normal');mkPreview();if(location.hash==='#makeup')loadMk()};
 addEventListener('hashchange',mkEnter);mkEnter();
 /* 수정·삭제 */
 $('#meDur').innerHTML=[30,40,50,60,90,120,150,180,240].map(n=>`<option value="${n}">${n<60?n+'분':Math.floor(n/60)+'시간'+(n%60?' '+n%60+'분':'')}</option>`).join('');
@@ -1286,7 +1286,7 @@ $('#mkEF').addEventListener('submit',async e=>{e.preventDefault();if(!mkEdit)ret
   const body={name:$('#meName').value.trim(),kind:k?k.dataset.k:'normal',date:$('#meDate').value,time:$('#meTime').value.slice(0,5),dur:+$('#meDur').value,memo:$('#meMemo').value.trim()};
   try{const r=await api('/api/makeups/'+mkEdit.id,{method:'PUT',body});mks=mks.map(m=>m.id===r.id?r:m);renderMk();close('ovMk');toast('고쳤습니다. 캘린더에도 반영됩니다.')}catch(er){fail(er)}});
 /* 캘린더 연동 */
-const FEEDN=[['all','전체 보강','평상시·시험대비를 한 캘린더로'],['normal','평상시 보강만',''],['exam','시험대비 보강만','']];
+const FEEDN=[['all','전체 보강','학습관리·시험대비를 한 캘린더로'],['normal','학습관리 보강만',''],['exam','시험대비 보강만','']];
 function renderCal(){
   const c=calInfo;if(!c)return;
   $('#calWho').textContent=isAdm()?'원장님 주소에는 모든 보강이 들어 있습니다. 선생님들은 각자 로그인해서 이 화면의 본인 주소를 추가하면 됩니다.':'선생님이 넣은 보강과 담당 학생의 보강이 들어 있는 주소입니다.';
@@ -1295,7 +1295,7 @@ function renderCal(){
   $('#calAdmin').hidden=!isAdm();
   if(isAdm()){const g=c.google||{};
     const st=$('#gState');st.textContent=g.on?(g.error?'오류':g.waiting?`넣는 중 ${g.waiting}건`:'켜짐'):'꺼짐';st.className='badge '+(g.on?(g.error?'hot':'ok'):'wait');
-    $('#gInfo').textContent=g.on?`보강을 넣으면 구글 캘린더에 바로 들어갑니다. 서비스 계정: ${g.email}`:'켜 두면 보강을 넣는 즉시 구글 캘린더에 들어갑니다(평상시=파랑, 시험대비=주황). 아이폰에 같은 구글 계정이 있으면 아이폰 캘린더에도 바로 보입니다.';
+    $('#gInfo').textContent=g.on?`보강을 넣으면 구글 캘린더에 바로 들어갑니다. 서비스 계정: ${g.email}`:'켜 두면 보강을 넣는 즉시 구글 캘린더에 들어갑니다(학습관리=파랑, 시험대비=주황). 아이폰에 같은 구글 계정이 있으면 아이폰 캘린더에도 바로 보입니다.';
     $('#gErr').textContent=g.on&&g.error?g.error:'';
     if(document.activeElement!==$('#gCal'))$('#gCal').value=g.calendarId||$('#gCal').value;
     $('#gKey').placeholder=g.on?'저장된 키가 있습니다. 바꿀 때만 새 JSON을 붙여넣으세요.':'{ "type": "service_account", ... }';

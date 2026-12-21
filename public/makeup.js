@@ -114,7 +114,7 @@
   }
 
   /* 화면·캘린더 표시용 */
-  const KIND = { normal: '평상시 보강', exam: '시험대비 보강' };
+  const KIND = { normal: '학습관리 보강', exam: '시험대비 보강' };
   const TAG = { normal: '[보강]', exam: '[시험대비 보강]' };
   function fmtTime(t) {
     if (!t) return '';
