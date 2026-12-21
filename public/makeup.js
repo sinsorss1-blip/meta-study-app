@@ -38,8 +38,8 @@
     const now = nowIn ? new Date(nowIn) : new Date();
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     let s = ' ' + digits(String(text || '').replace(/[\u3000\s]+/g, ' ').replace(/：/g, ':').replace(/[～〜]/g, '~')) + ' ';
-    const out = { date: '', time: '', dur: 60, name: '', kind: '', notes: [] };
-    const cut = (re, fn) => { const m = re.exec(s); if (!m) return null; if (fn && fn(m) === false) return null; s = s.slice(0, m.index) + ' ' + s.slice(m.index + m[0].length); return m; };
+    const out = { date: '', time: '', dur: 60, name: '', kind: '', notes: [], dows: [] };
+    const cut = (re, fn) => { const m = re.exec(s); if (!m) return null; if (fn && fn(m) === false) return null; s = s.slice(0, m.index) + ' \u0001 ' + s.slice(m.index + m[0].length); return m; }; // 잘라낸 자리는 표시해 두어 앞뒤 글이 붙어 읽히지 않게
 
     /* 구분 */
     if (cut(/시험\s*대비|내신\s*대비|직전\s*보강|직보|시험\s*보강/)) out.kind = 'exam';
@@ -76,7 +76,13 @@
       || cut(/글피/, () => { date = addDays(today, 3); });
     let bareDow = false;
     const badDate = out.notes.length > 0;
-    if (!date && !badDate) cut(/(?<![가-힣])([월화수목금토일])\s*(?:요일|욜)/, m => { date = addDays(today, (wd(m[1]) - today.getDay() + 7) % 7); bareDow = true; });
+    /* 날짜 없이 요일만: "화요일", "화목요일", "화요일 목요일" → 가장 가까운 그 요일 (+ dows: 시험대비 기간에는 매주 반복에 씀) */
+    const DOWS = /(?<![가-힣])((?:[월화수목금토일][\s,·/]*)+)(?:요일|욜)/;
+    if (!date && !badDate) {
+      const ds = [];
+      while (cut(DOWS, m => { for (const ch of m[1]) if (wd(ch) >= 0 && !ds.includes(wd(ch))) ds.push(wd(ch)); })) { /* 여러 요일 */ }
+      if (ds.length) { date = addDays(today, (ds[0] - today.getDay() + 7) % 7); bareDow = true; out.dows = ds; }
+    }
     else cut(/\(\s*([월화수목금토일])\s*(?:요일|욜)?\s*\)|(?<![가-힣])([월화수목금토일])\s*(?:요일|욜)/, m => { m[1] = m[1] || m[2]; if (date && wd(m[1]) !== date.getDay()) out.notes.push(`${date.getMonth() + 1}월 ${date.getDate()}일은 ${DOW[date.getDay()]}요일입니다.`); });
     let bareDay = false;
     if (!date && !badDate) cut(/(?<![\d가-힣])(\d{1,2})\s*일(?![가-힣])/, m => {
@@ -107,15 +113,15 @@
     out.dur = Math.max(10, Math.min(600, out.dur || 60));
 
     /* 남은 글 = 이름(제목) */
-    out.name = s.replace(/[()[\]{}]/g, ' ').split(/\s+/).filter(Boolean)
-      .filter(w => !/^(보강|보충|수업|일정|날|에|에서|으로|로|은|는|이|가|을|를|잡아줘|잡아|줘|주세요|추가|추가해|추가해줘|등록|등록해|등록해줘|넣어|넣어줘|기입|기입해|기입해줘|해줘|해|입니다|이요|요|있어|있음|있습니다|예정|,|\.)$/.test(w))
+    out.name = s.replace(/[()[\]{}\u0001]/g, ' ').split(/\s+/).filter(Boolean)
+      .filter(w => !/^(매주|마다|보강|보충|수업|일정|날|에|에서|으로|로|은|는|이|가|을|를|잡아줘|잡아|줘|주세요|추가|추가해|추가해줘|등록|등록해|등록해줘|넣어|넣어줘|기입|기입해|기입해줘|해줘|해|입니다|이요|요|있어|있음|있습니다|예정|,|\.)$/.test(w))
       .join(' ').replace(/(?:\s*(?:보강|보충))$/, '').replace(/^[,.\s]+|[,.\s]+$/g, '').slice(0, 80);
     return out;
   }
 
   /* 화면·캘린더 표시용 */
-  const KIND = { normal: '학습관리 보강', exam: '시험대비 보강' };
-  const TAG = { normal: '[보강]', exam: '[시험대비 보강]' };
+  const KIND = { normal: '학습관리 보강', exam: '시험대비 보강', final: '직전보강' };
+  const TAG = { normal: '[보강]', exam: '[시험대비 보강]', final: '[직전보강]' };
   function fmtTime(t) {
     if (!t) return '';
     const [h, m] = t.split(':').map(Number);
@@ -131,9 +137,13 @@
     const e = new Date(p[0], p[1] - 1, p[2], t[0], t[1] + (dur || 60));
     return { date: ymd(e), time: `${pad(e.getHours())}:${pad(e.getMinutes())}` };
   }
-  const title = x => `${TAG[x.kind === 'exam' ? 'exam' : 'normal']} ${x.name || ''}`.trim();
+  const title = x => `${TAG[x.kind] || TAG.normal} ${x.name || ''}`.trim();
+  /* 기준일(from) 이후 처음 오는 그 요일 */
+  function firstDow(from, dow) { const p = from.split('-').map(Number), d = new Date(p[0], p[1] - 1, p[2]); return ymd(addDays(d, (dow - d.getDay() + 7) % 7)); }
+  function shift(date, n) { const p = date.split('-').map(Number); return ymd(new Date(p[0], p[1] - 1, p[2] + n)); }
+  const dowOf = date => { const p = date.split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]).getDay(); };
 
-  const api = { parse, KIND, TAG, fmtTime, fmtDay, endOf, title, ymd };
+  const api = { parse, KIND, TAG, DOW, fmtTime, fmtDay, endOf, title, ymd, firstDow, shift, dowOf };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.MetaMakeup = api;
 })(typeof self !== 'undefined' ? self : this);

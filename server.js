@@ -143,6 +143,9 @@ async function migrate() {
     id text primary key, date text not null, time text not null, data jsonb not null,
     created_at timestamptz not null default now(), updated_at timestamptz not null default now())`);
   await q('create index if not exists makeups_date on makeups(date)');
+  await q(`create table if not exists exams(
+    id text primary key, date text not null, data jsonb not null,
+    created_at timestamptz not null default now(), updated_at timestamptz not null default now())`);
 }
 
 const newId = () => crypto.randomBytes(10).toString('hex');
@@ -361,7 +364,7 @@ app.get('/cal/:token/:file', wrap(async (req, res) => {
   const user = feedUser(req.params.token), f = FEEDS[req.params.file];
   if (!user || !f) return res.status(404).send('Not found');
   const since = MK.ymd(new Date(Date.now() - 90 * 864e5));
-  const items = (await makeupsFor(user, since)).filter(x => !f[0] || x.kind === f[0]);
+  const items = (await makeupsFor(user, since, true)).filter(x => !f[0] || x.kind === f[0] || (f[0] === 'exam' && x.kind === 'final'));
   res.set('Content-Type', 'text/calendar; charset=utf-8');
   res.set('Cache-Control', 'no-cache');
   res.send(ICS.build(items, f[1]));
@@ -822,16 +825,129 @@ const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const okDate = d => { if (!DATE_RE.test(d)) return false; const p = d.split('-').map(Number), t = new Date(p[0], p[1] - 1, p[2]); return t.getMonth() === p[1] - 1 && t.getDate() === p[2]; };
 const mkRow = r => ({ id: r.id, date: r.date, time: r.time, ...r.data, createdAt: +r.created_at, updatedAt: +r.updated_at });
 /* 원장은 전체, 강사·조교는 본인이 넣은 일정과 담당 학생의 일정 */
-async function makeupsFor(user, since) {
-  const rows = (await q(`select * from makeups where date >= $1 and coalesce(data->>'deleted','') <> 'true' order by date, time`, [since || '0000-00-00'])).rows.map(mkRow);
-  if (user.role === 'admin') return rows;
-  const mine = new Set((await q(`select id from students where data->'teacherIds' ? $1`, [user.tid])).rows.map(r => r.id));
-  return rows.filter(x => x.createdBy === user.tid || (x.studentId && mine.has(x.studentId)));
+/* withFinal: 직전보강(시험 일정에서 자동으로 잡힌 것)도 포함 — 캘린더용. 직전보강은 지금 명단으로 인원을 다시 계산 */
+async function makeupsFor(user, since, withFinal) {
+  since = since || '0000-00-00';
+  let rows = (await q(`select * from makeups where (date >= $1 or data->>'until' >= $1) and coalesce(data->>'deleted','') <> 'true' order by date, time`, [since])).rows.map(mkRow);
+  const finals = rows.filter(x => x.kind === 'final');
+  rows = rows.filter(x => x.kind !== 'final');
+  if (user.role !== 'admin') {
+    const mine = new Set((await q(`select id from students where data->'teacherIds' ? $1`, [user.tid])).rows.map(r => r.id));
+    rows = rows.filter(x => x.createdBy === user.tid || (x.studentId && mine.has(x.studentId)));
+  }
+  if (withFinal && finals.length) {
+    const roster = await examRoster(user);
+    for (const x of finals) {
+      const ex = { school: x.school, grade: x.grade, subject: x.subject };
+      const names = examNames(ex, roster);
+      if (user.role !== 'admin' && !names.length) continue;
+      rows.push({ ...x, memo: finalMemo(x.examDate, names) });
+    }
+    rows.sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+  }
+  return rows;
 }
+/* ---------- 시험대비 기간 · 시험 일정 · 직전보강 ---------- */
+const todayYmd = () => MK.ymd(new Date());
+const examPeriod = () => { const p = S.examPeriod; return p && okDate(p.start) && okDate(p.end) && p.start <= p.end ? { start: p.start, end: p.end } : null; };
+const activePeriod = () => { const p = examPeriod(); return p && p.end >= todayYmd() ? p : null; };
+const nrm = v => String(v || '').replace(/\s/g, '').toLowerCase();
+const subjHit = (a, b) => { a = nrm(a); b = nrm(b); return !!a && !!b && (a === b || a.includes(b) || b.includes(a)); };
+/* 시험대비 명단의 재원 학생 (강사·조교는 본인 담당만) */
+async function examRoster(user) {
+  const rows = (await q(`select * from students where data->>'roster' = 'exam'`)).rows.map(stuRow).filter(s => (s.status || '재원') === '재원');
+  return user.role === 'admin' ? rows : rows.filter(s => (s.teacherIds || []).includes(user.tid));
+}
+/* 그 학교·학년에서 해당 과목을 듣는 학생 이름 (같은 학생이 두 번 잡히지 않게) */
+function examNames(ex, roster) {
+  const seen = new Set();
+  return roster.filter(s => nrm(s.school) === nrm(ex.school) && nrm(s.grade) === nrm(ex.grade) && subjHit(s.examSubject, ex.subject))
+    .map(s => s.name).filter(n => n && !seen.has(n) && seen.add(n)).sort((a, b) => a.localeCompare(b, 'ko'));
+}
+const finalMemo = (examDate, names) => `시험 ${MK.fmtDay(examDate)}` + (names.length ? ` · ${names.length}명: ${names.join(', ')}` : '');
+const exRow = r => ({ id: r.id, date: r.date, ...r.data });
+async function removeMakeup(id) {
+  if (GCAL) { // 구글 캘린더에서 지운 뒤에 완전히 지움
+    await q(`update makeups set data = data || '{"deleted":true,"gSynced":false}'::jsonb, updated_at=now() where id=$1`, [id]);
+    await syncSoon(id);
+  } else await q('delete from makeups where id=$1', [id]);
+}
+/* 시험 일정에 시간이 들어가면 전날 직전보강을 캘린더 일정으로 만들고, 시간이 비면 없앰 */
+async function syncFinal(ex) {
+  const old = (await q('select * from makeups where id=$1', [ex.id])).rows[0];
+  if (!ex.time) { if (old) await removeMakeup(ex.id); return; }
+  const names = examNames(ex, await examRoster({ role: 'admin' }));
+  const d = { kind: 'final', name: [ex.school, ex.grade, ex.subject].filter(Boolean).join(' '), school: ex.school, grade: ex.grade, subject: ex.subject, examDate: ex.date,
+    memo: finalMemo(ex.date, names), dur: ex.dur || 120, studentId: '', createdBy: ADMIN_ID, teacher: '원장', seq: old ? ((old.data.seq || 0) + 1) : 0, gSynced: false, deleted: false };
+  await q(`insert into makeups(id,date,time,data) values($1,$2,$3,$4)
+    on conflict (id) do update set date=excluded.date, time=excluded.time, data=excluded.data, updated_at=now()`, [ex.id, MK.shift(ex.date, -1), ex.time, d]);
+  await syncSoon(ex.id);
+}
+app.get('/api/exam-period', (req, res) => res.json({ period: examPeriod() }));
+app.put('/api/exam-period', adminOnly, wrap(async (req, res) => {
+  const b = req.body || {}, old = examPeriod();
+  if (b.off) { await saveSetting('examPeriod', null); return res.json({ period: null }); }
+  if (!okDate(b.start) || !okDate(b.end)) return res.status(400).json({ error: '시작일과 끝나는 날을 넣어 주세요.' });
+  if (b.start > b.end) return res.status(400).json({ error: '끝나는 날이 시작일보다 빠릅니다.' });
+  await saveSetting('examPeriod', { start: b.start, end: b.end });
+  /* 이 기간에 걸어 둔 매주 보강을 새 기간에 맞춤 (끝나는 날, 그리고 시작일이 뒤로 가면 첫 날짜도) */
+  const rows = (await q(`select * from makeups where data->>'repeat' = 'true' and coalesce(data->>'deleted','') <> 'true' and data->>'until' >= $1`, [old ? old.end : todayYmd()])).rows.map(mkRow);
+  for (const x of rows) {
+    const date = x.date < b.start ? MK.firstDow(b.start, MK.dowOf(x.date)) : x.date;
+    await q('update makeups set date=$2, data = data || $3::jsonb, updated_at=now() where id=$1', [x.id, date, JSON.stringify({ until: b.end, seq: (x.seq || 0) + 1, gSynced: false })]);
+  }
+  pollGcal();
+  res.json({ period: examPeriod(), moved: rows.length });
+}));
+app.get('/api/exams', wrap(async (req, res) => {
+  const roster = await examRoster(req.user);
+  const rows = (await q('select * from exams where date >= $1 order by date', [todayYmd()])).rows.map(exRow);
+  const out = [];
+  for (const ex of rows) {
+    const names = examNames(ex, roster);
+    if (!isAdmin(req) && !names.length) continue;
+    out.push({ id: ex.id, school: ex.school, grade: ex.grade, subject: ex.subject, date: ex.date, finalDate: MK.shift(ex.date, -1), time: ex.time || '', dur: ex.dur || 120, names });
+  }
+  out.sort((a, b) => (a.finalDate + (a.time || '99') + a.school + a.grade).localeCompare(b.finalDate + (b.time || '99') + b.school + b.grade, 'ko'));
+  res.json(out);
+}));
+function cleanExam(b, old) {
+  const d = { school: str(b.school !== undefined ? b.school : old && old.school, 60), grade: str(b.grade !== undefined ? b.grade : old && old.grade, 30), subject: str(b.subject !== undefined ? b.subject : old && old.subject, 60),
+    time: b.time === undefined ? (old && old.time) || '' : (TIME_RE.test(b.time) ? b.time : ''), dur: Math.max(10, Math.min(600, Math.round(num(b.dur) || (old && old.dur) || 120))) };
+  const date = b.date !== undefined ? b.date : old && old.date;
+  if (!d.school || !d.grade) return { error: '학교와 학년을 넣어 주세요.' };
+  if (!d.subject) return { error: '과목을 넣어 주세요.' };
+  if (!okDate(date)) return { error: '시험 날짜를 넣어 주세요.' };
+  return { d, date };
+}
+app.post('/api/exams', adminOnly, wrap(async (req, res) => {
+  const c = cleanExam(req.body || {});
+  if (c.error) return res.status(400).json({ error: c.error });
+  const dup = (await q('select * from exams where date=$1', [c.date])).rows.map(exRow).some(e => nrm(e.school) === nrm(c.d.school) && nrm(e.grade) === nrm(c.d.grade) && nrm(e.subject) === nrm(c.d.subject));
+  if (dup) return res.status(409).json({ error: '같은 학교·학년·과목·날짜의 시험이 이미 들어 있습니다.' });
+  const id = newId();
+  await q('insert into exams(id,date,data) values($1,$2,$3)', [id, c.date, c.d]);
+  await syncFinal({ id, date: c.date, ...c.d });
+  res.json({ ok: true, id });
+}));
+app.put('/api/exams/:id', adminOnly, wrap(async (req, res) => {
+  const r = await q('select * from exams where id=$1', [req.params.id]);
+  if (!r.rows[0]) return res.status(404).json({ error: '시험 일정을 찾을 수 없습니다.' });
+  const c = cleanExam(req.body || {}, exRow(r.rows[0]));
+  if (c.error) return res.status(400).json({ error: c.error });
+  await q('update exams set date=$2, data=$3, updated_at=now() where id=$1', [req.params.id, c.date, c.d]);
+  await syncFinal({ id: req.params.id, date: c.date, ...c.d });
+  res.json({ ok: true });
+}));
+app.delete('/api/exams/:id', adminOnly, wrap(async (req, res) => {
+  await q('delete from exams where id=$1', [req.params.id]);
+  await syncFinal({ id: req.params.id, time: '' });
+  res.json({ ok: true });
+}));
 async function makeupFor(req, id) {
   const r = await q('select * from makeups where id=$1', [id]);
   const x = r.rows[0] && mkRow(r.rows[0]);
-  if (!x || x.deleted) return null;
+  if (!x || x.deleted || x.kind === 'final') return null; // 직전보강은 시험 일정에서만 고침
   if (isAdmin(req) || x.createdBy === req.user.tid) return x;
   return x.studentId && canSee(req, await getStudent(x.studentId)) ? x : null;
 }
@@ -855,7 +971,32 @@ app.get('/api/makeups', wrap(async (req, res) => {
   const since = okDate(req.query.from) ? req.query.from : MK.ymd(new Date(Date.now() - 30 * 864e5));
   res.json(await makeupsFor(req.user, since));
 }));
+/* 시험대비 기간 안에서 요일만 적은 보강 → 기간 끝까지 매주 반복 (요일마다 한 건) */
+async function addRepeats(req, b, res) {
+  const p = activePeriod(), from = p.start > todayYmd() ? p.start : todayYmd();
+  const dows = [...new Set(b.dows.map(Number).filter(n => n >= 0 && n <= 6))].slice(0, 7);
+  const made = [];
+  const have = (await q(`select * from makeups where data->>'repeat' = 'true' and data->>'kind' = 'exam' and coalesce(data->>'deleted','') <> 'true' and data->>'until' >= $1`, [todayYmd()])).rows.map(mkRow);
+  for (const dow of dows) {
+    const date = MK.firstDow(from, dow);
+    if (date > p.end) return res.status(400).json({ error: `시험대비 기간(~${MK.fmtDay(p.end)}) 안에 ${MK.DOW[dow]}요일이 없습니다.` });
+    const c = await cleanMakeup(req, { ...b, kind: 'exam', date });
+    if (c.error) return res.status(400).json({ error: c.error });
+    if (have.some(x => x.name === c.d.name && x.time === c.time && MK.dowOf(x.date) === dow)) return res.status(409).json({ error: `${c.d.name} 매주 ${MK.DOW[dow]}요일 ${MK.fmtTime(c.time)} 보강이 이미 들어 있습니다.` });
+    made.push(c);
+  }
+  const rows = [];
+  for (const c of made) {
+    Object.assign(c.d, { repeat: true, until: p.end, teacher: req.user.name, createdBy: req.user.tid || ADMIN_ID, seq: 0, gSynced: false });
+    const id = newId();
+    await q('insert into makeups(id,date,time,data) values($1,$2,$3,$4)', [id, c.date, c.time, c.d]);
+    rows.push(await syncSoon(id));
+  }
+  res.json({ rows });
+}
 app.post('/api/makeups', wrap(async (req, res) => {
+  const b0 = req.body || {};
+  if (b0.repeat && b0.kind === 'exam' && Array.isArray(b0.dows) && b0.dows.length && activePeriod()) return addRepeats(req, b0, res);
   const c = await cleanMakeup(req, req.body || {});
   if (c.error) return res.status(400).json({ error: c.error });
   const dup = await q(`select 1 from makeups where date=$1 and time=$2 and data->>'name'=$3 and data->>'kind'=$4 and coalesce(data->>'deleted','') <> 'true' limit 1`, [c.date, c.time, c.d.name, c.d.kind]);
@@ -871,16 +1012,19 @@ app.put('/api/makeups/:id', wrap(async (req, res) => {
   const c = await cleanMakeup(req, { ...(req.body || {}), text: '' });
   if (c.error) return res.status(400).json({ error: c.error });
   const patch = { kind: c.d.kind, name: c.d.name, memo: c.d.memo, dur: c.d.dur, studentId: c.d.studentId || (c.d.name === old.name ? old.studentId || '' : ''), seq: (old.seq || 0) + 1, gSynced: false };
+  const b = req.body || {}, p = activePeriod();
+  let rep = b.repeat === undefined ? !!old.repeat : !!b.repeat; // 매주 반복 여부 (시험대비 보강만)
+  if (c.d.kind !== 'exam') rep = false;
+  if (rep && !old.repeat && !p) return res.status(400).json({ error: '시험대비 기간이 설정되어 있지 않아 매주 반복으로 바꿀 수 없습니다.' });
+  patch.repeat = rep; patch.until = rep ? (old.repeat && old.until ? old.until : p.end) : null;
+  if (rep && c.date > patch.until) return res.status(400).json({ error: `날짜가 시험대비 기간(~${MK.fmtDay(patch.until)})을 벗어났습니다.` });
   await q('update makeups set date=$2, time=$3, data = data || $4::jsonb, updated_at=now() where id=$1', [old.id, c.date, c.time, JSON.stringify(patch)]);
   res.json(await syncSoon(old.id));
 }));
 app.delete('/api/makeups/:id', wrap(async (req, res) => {
   const old = await makeupFor(req, req.params.id);
   if (!old) return res.status(404).json({ error: '보강 일정을 찾을 수 없습니다.' });
-  if (GCAL) { // 구글 캘린더에서 지운 뒤에 완전히 지움
-    await q(`update makeups set data = data || '{"deleted":true,"gSynced":false}'::jsonb, updated_at=now() where id=$1`, [old.id]);
-    await syncSoon(old.id);
-  } else await q('delete from makeups where id=$1', [old.id]);
+  await removeMakeup(old.id);
   res.json({ ok: true });
 }));
 

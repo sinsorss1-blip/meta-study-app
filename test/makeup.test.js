@@ -54,5 +54,14 @@ assert.ok(parse('ㅇㅇㅇ 12/4 저녁 7시 보강', NOW).notes.some(n => n.incl
 assert.ok(parse('김민수 12/24 7시', NOW).notes.some(n => n.includes('오후')));
 assert.ok(!parse('김민수 12/24 저녁 7시', NOW).notes.length);
 assert.ok(parse('김민수 12/24(금) 7시', NOW).notes.some(n => n.includes('목요일')));
+// 요일만 적은 경우: dows (시험대비 기간 반복용)
+assert.deepStrictEqual(parse('김민수 화요일 7시', NOW).dows, [2]);
+assert.deepStrictEqual(parse('김민수 화목요일 7시', NOW).dows, [2, 4]);
+assert.deepStrictEqual(parse('김민수 매주 화요일 목요일 7시', NOW).dows, [2, 4]);
+assert.strictEqual(parse('김민수 매주 화요일 목요일 7시', NOW).name, '김민수');
+assert.deepStrictEqual(parse('김민수 월,수,금요일 오후 4시', NOW).dows, [1, 3, 5]);
+assert.deepStrictEqual(parse('김민수 다음주 목요일 7시', NOW).dows, []);
+assert.deepStrictEqual(parse('김민수 12/24 7시', NOW).dows, []);
+assert.strictEqual(parse('김민수 일요일 2시', NOW).date, '2026-12-27');
 console.log(fail ? `${fail}건 실패` : `보강 입력 해석 ${cases.length}건 통과`);
 process.exit(fail ? 1 : 0);
