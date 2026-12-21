@@ -175,6 +175,7 @@ h2{font-size:20px;margin:0;font-weight:800}
     <div class="tools">
       <button class="btn pri" id="tBtn">강사 관리</button>
       <button class="btn pri" id="ciBtn">수업 정보</button>
+      <button class="btn" id="acaBtn" hidden>ACA365 명단 맞추기</button>
       <button class="btn" id="bulkBtn">엑셀 명단 붙여넣기</button>
       <button class="btn" id="copyBtn" hidden>수업 명단에서 가져오기</button>
       <a class="btn" id="expBtn" href="/api/export.csv">기록 엑셀 백업</a>
@@ -437,6 +438,25 @@ pre.tpl{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:1
   </form>
 </div></div>
 
+<div class="ov" id="ovAca" hidden><div class="sh">
+  <div class="shh"><h3>ACA365 명단 맞추기</h3><button class="x" data-close aria-label="닫기">×</button></div>
+  <div class="shb">
+    <div id="acaDiff" hidden style="display:grid;gap:12px">
+      <p class="who" id="acaGot"></p>
+      <div id="acaBody" style="display:grid;gap:10px"></div>
+      <label class="chk" id="acaRetWrap" hidden><input type="checkbox" id="acaRet"><span id="acaRetTxt"></span></label>
+      <p class="err" id="acaErr"></p>
+      <button class="btn pri big" id="acaGo">앱에 반영</button>
+      <button class="btn ghost" id="acaRetry" hidden>다시 확인</button>
+    </div>
+    <div id="acaHow" style="display:grid;gap:10px">
+      <p class="small">ACA365에서 읽은 재원생·수업 명단을 엑셀 없이 <b>학습관리 명단</b>에 바로 맞춥니다. 컴퓨터 크롬에서 한 번만 준비하면 됩니다.</p>
+      <p style="margin:0"><a class="btn pri" id="acaMark" draggable="true" href="#">META 명단 → 앱</a></p>
+      <p class="small" id="acaMarkHelp">① 위 버튼을 크롬 <b>북마크바로 끌어다 놓습니다</b> (북마크바가 안 보이면 Ctrl+Shift+B). 예전 ‘META 수강명단’ 북마크 대신 이걸 쓰면 됩니다.<br>② ACA365 학생정보(재원생 전체)를 열고 그 북마크를 눌러 평소처럼 <b>조회 시작</b>.<br>③ 조회가 끝나면 <b>앱에 바로 반영</b>을 누릅니다. 이 앱 창이 열리며 바뀌는 내용을 보여 주고, 확인하면 반영됩니다.<br>엑셀 저장 버튼도 그대로 있습니다. 시험대비 명단은 바뀌지 않습니다.</p>
+    </div>
+  </div>
+</div></div>
+
 <div class="ov" id="ovBulk" hidden><div class="sh">
   <div class="shh"><h3>엑셀 명단 붙여넣기</h3><button class="x" data-close aria-label="닫기">×</button></div>
   <div class="shb">
@@ -671,6 +691,7 @@ const isAdm=()=>me.role==='admin';
 function renderMe(){
   $('#meLine').innerHTML=isAdm()?`<b>${esc(me.name)}</b> (전체 관리)`:`<b>${esc(me.name)}</b> · 담당 학생만 보입니다`;
   for(const id of ['#tBtn','#ciBtn','#setBtn','#expBtn','#tFilter','#lTeacher','#selBtn'])$(id).hidden=!isAdm();
+  $('#acaBtn').hidden=!isAdm()||mode==='exam';
   const rn=mode==='exam'?'시험대비':'학습관리';
   $('#manageTitle').textContent=(isAdm()?'학생 관리':'내 학생 관리')+' · '+rn+' 명단';
   $('#copyBtn').hidden=mode!=='exam';
@@ -1088,6 +1109,55 @@ $('#bkGo').addEventListener('click',async()=>{
   try{const j=await api('/api/students/bulk',{method:'POST',body:{students:l,roster:mode}});close('ovBulk');toast(`${j.added}명 추가했습니다.${j.skipped?` 중복·빈 줄 ${j.skipped}건은 건너뛰었습니다.`:''}`);refresh()}
   catch(e){fail(e)}finally{b.disabled=false}
 });
+
+/* ACA365 명단 맞추기: 북마크(매크로)가 이 창을 열어 명단을 넘겨 주면, 바뀌는 내용을 보여 주고 반영 */
+let acaRows=null,acaInfo=null,acaPlan=null;
+const acaNames=(l,f=s=>s.name)=>l.slice(0,40).map(f).join(', ')+(l.length>40?` 외 ${l.length-40}명`:'');
+const acaBox=(t,b,tone)=>`<div style="border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:${tone||'var(--card)'}"><b>${t}</b>${b?`<div class="small" style="margin-top:4px;word-break:keep-all">${b}</div>`:''}</div>`;
+function acaRender(){
+  const p=acaPlan;$('#acaHow').hidden=!!acaRows;$('#acaDiff').hidden=!acaRows;if(!acaRows)return;
+  $('#acaGot').textContent=`ACA365에서 ${acaRows.length}명을 받았습니다.`+(acaInfo&&acaInfo.complete===false?' (일부 학생은 조회되지 않아 빠져 있습니다)':'');
+  $('#acaRetry').hidden=!!p;$('#acaGo').hidden=!p;
+  if(!p){$('#acaBody').innerHTML='<p class="empty">바뀌는 내용을 확인하는 중…</p>';$('#acaRetWrap').hidden=true;return}
+  const nothing=!p.add.length&&!p.update.length&&!p.newClasses.length&&!p.missing.length;
+  $('#acaBody').innerHTML=nothing?acaBox('바뀐 내용이 없습니다.',`${p.same}명 모두 앱 명단과 같습니다.`):
+    acaBox(`새 학생 ${p.add.length}명`,p.add.length?esc(acaNames(p.add,s=>s.name+(s.school?`(${s.school} ${s.grade})`:''))):'')+
+    acaBox(`바뀐 학생 ${p.update.length}명`,p.update.slice(0,60).map(u=>`<b>${esc(u.name)}</b> `+u.changes.map(c=>`${esc(c.what)}: ${esc(c.from)} → ${esc(c.to)}`).join(' · ')).join('<br>')+(p.update.length>60?`<br>외 ${p.update.length-60}명`:''))+
+    acaBox(`그대로인 학생 ${p.same}명`,'')+
+    (p.newClasses.length?acaBox(`새로 등록되는 수업 ${p.newClasses.length}개`,esc(p.newClasses.join(' / '))+'<br>담당 강사는 반영 뒤 ‘수업 정보’에서 지정해 주세요.','var(--soft)'):'')+
+    (p.missing.length?acaBox(`ACA365 명단에 없는 재원생 ${p.missing.length}명`,esc(acaNames(p.missing)),'light-dark(#fff4e5,#2a2010)'):'');
+  $('#acaRetWrap').hidden=!p.missing.length;$('#acaRetTxt').textContent=`명단에 없는 ${p.missing.length}명을 퇴원 처리 (체크하지 않으면 그대로 둡니다)`;
+  $('#acaGo').textContent=nothing?'확인':'앱에 반영';
+}
+async function acaCheck(){
+  if(!acaRows)return;acaPlan=null;$('#acaErr').textContent='';acaRender();
+  try{acaPlan=await api('/api/students/sync',{method:'POST',body:{rows:acaRows,dry:true}});$('#acaRet').checked=false}
+  catch(e){$('#acaErr').textContent=e.auth?'원장으로 로그인한 뒤 ‘다시 확인’을 눌러 주세요.':(e.message||'확인하지 못했습니다.')}
+  acaRender();
+}
+$('#acaRetry').addEventListener('click',acaCheck);
+$('#acaGo').addEventListener('click',async()=>{
+  const p=acaPlan;if(!p)return;
+  if(!p.add.length&&!p.update.length&&!p.newClasses.length&&!(p.missing.length&&$('#acaRet').checked)){acaRows=null;acaPlan=null;close('ovAca');return}
+  const b=$('#acaGo');b.disabled=true;
+  try{const r=await api('/api/students/sync',{method:'POST',body:{rows:acaRows,retire:$('#acaRet').checked}});
+    acaRows=null;acaPlan=null;close('ovAca');toast(`ACA365 명단을 반영했습니다: 추가 ${r.add.length}명, 변경 ${r.update.length}명`+(r.newClasses.length?`, 새 수업 ${r.newClasses.length}개`:'')+(r.retired?`, 퇴원 ${r.retired}명`:'')+'.');reloadAll()}
+  catch(e){$('#acaErr').textContent=e.message||'반영하지 못했습니다.'}finally{b.disabled=false}
+});
+$('#acaBtn').addEventListener('click',async()=>{acaRender();open('ovAca');
+  if($('#acaMark').getAttribute('href')==='#'){try{const code=await (await fetch('/aca365-macro.js?v=1')).text();$('#acaMark').href='javascript:'+encodeURIComponent(code.replace('__APP__',location.origin))}catch(e){$('#acaMarkHelp').textContent='북마크를 준비하지 못했습니다. 잠시 뒤 다시 열어 주세요.'}}});
+$('#acaMark').addEventListener('click',e=>{e.preventDefault();toast('누르는 버튼이 아니라, 크롬 북마크바로 끌어다 놓는 버튼입니다.')});
+/* 북마크가 '#aca=<명단>'을 붙여 이 앱을 엶 → 읽자마자 주소에서 지움(방문 기록에 연락처가 남지 않게) */
+if(location.hash.startsWith('#aca=')){
+  try{
+    const bin=atob(location.hash.slice(5)),bytes=Uint8Array.from(bin,c=>c.charCodeAt(0)),d=JSON.parse(new TextDecoder().decode(bytes));
+    if(!Array.isArray(d.rows))throw 0;
+    acaRows=d.rows.slice(0,2000).map(r=>({name:String(r.name||''),school:String(r.school||''),grade:String(r.grade||''),cls:String(r.cls||''),phone:String(r.phone||'')})).filter(r=>r.name);
+    acaInfo={complete:d.complete};
+  }catch(er){acaRows=null;setTimeout(()=>toast('ACA365에서 넘어온 명단을 읽지 못했습니다. 북마크에서 다시 보내 주세요.'),500)}
+  history.replaceState(null,'',location.pathname+'#manage');dispatchEvent(new HashChangeEvent('hashchange'));
+  if(acaRows&&acaRows.length){if(mode==='exam'){const b=document.querySelector('.modes [data-mode=study]');if(b)b.click()}open('ovAca');acaCheck()}
+}
 
 /* 전송 내역 */
 const lstate=r=>{if(!r.sent)return r.sendStatus==='failed'?'failed':'';if(r.sendMethod!=='alimtalk')return 'manual';const d=dState(r);return d==='kakao'||d==='sms'||d==='failed'?d:'wait'};

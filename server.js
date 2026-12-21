@@ -156,6 +156,7 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 function cleanStudent(b) {
   const d = {};
   for (const f of ['name', 'school', 'grade', 'cls', 'parent', 'phone', 'kakao']) d[f] = str(b[f], 100);
+  d.cls = str(b.cls, 400); // 수업 여러 개(긴 수업명)도 잘리지 않게
   d.memo = str(b.memo, 2000);
   d.status = ['재원', '휴원', '퇴원'].includes(b.status) ? b.status : '재원';
   d.roster = b.roster === 'exam' ? 'exam' : 'study';
@@ -639,6 +640,75 @@ app.post('/api/students/bulk', wrap(async (req, res) => {
   } catch (e) { await client.query('rollback'); throw e; } finally { client.release(); }
   res.json({ added, skipped });
 }));
+/* ---------- ACA365 명단 맞추기 (원장) ----------
+   ACA365에서 읽어 온 재원생 명단(이름·학교·학년·수업명·학부모 번호)과 학습관리 명단을 비교해
+   새 학생 추가 · 바뀐 학교/학년/수업/번호 반영 · 없는 수업 등록. dry=true면 무엇이 바뀌는지만 알려 줌.
+   명단에 없는 재원생은 알려만 주고, retire=true일 때만 퇴원 처리. 시험대비 명단은 건드리지 않음. */
+const digits = v => String(v || '').replace(/\D/g, '');
+async function acaPlan(rowsIn) {
+  const seen = new Set(), rows = [];
+  for (const r of rowsIn) {
+    const d = { name: str(r && r.name, 100), school: str(r && r.school, 100), grade: str(r && r.grade, 100), phone: str(String((r && r.phone) || '').split(',')[0], 100) };
+    d.cls = ''; for (const c of classesOf({ cls: str(r && r.cls, 1000) })) { const n = d.cls ? d.cls + ', ' + c : c; if (n.length <= 400) d.cls = n; }
+    const k = nrm(d.name) + '|' + nrm(d.school);
+    if (!d.name || seen.has(k)) continue;
+    seen.add(k); rows.push(d);
+  }
+  const classes = await allClasses();
+  const cur = (await q(`select id, data from students where coalesce(data->>'roster','study') = 'study'`)).rows.map(stuRow);
+  const used = new Set(), add = [], update = [];
+  let same = 0;
+  const countIn = n => rows.filter(r => nrm(r.name) === nrm(n)).length;
+  for (const r of rows) {
+    /* 이름+학교가 같은 학생, 없으면 같은 이름이 양쪽에 한 명뿐일 때(진학으로 학교가 바뀐 경우) */
+    let old = cur.find(c => !used.has(c.id) && nrm(c.name) === nrm(r.name) && nrm(c.school) === nrm(r.school));
+    if (!old && countIn(r.name) === 1) { const c = cur.filter(c => !used.has(c.id) && nrm(c.name) === nrm(r.name)); if (c.length === 1) old = c[0]; }
+    if (!old) { add.push(r); continue; }
+    used.add(old.id);
+    const ch = [];
+    if (nrm(old.school) !== nrm(r.school) && r.school) ch.push(['school', '학교', old.school || '', r.school]);
+    if (nrm(old.grade) !== nrm(r.grade) && r.grade) ch.push(['grade', '학년', old.grade || '', r.grade]);
+    if (classesOf(old).join('|') !== classesOf(r).join('|')) ch.push(['cls', '수업', classesOf(old).map(T.clsLabel).join(', ') || '없음', classesOf(r).map(T.clsLabel).join(', ') || '없음']);
+    if (r.phone && digits(old.phone) !== digits(r.phone)) ch.push(['phone', '학부모 번호', old.phone || '없음', r.phone]);
+    if ((old.status || '재원') !== '재원') ch.push(['status', '상태', old.status, '재원']);
+    if (ch.length) update.push({ id: old.id, name: old.name, old, row: r, changes: ch }); else same++;
+  }
+  const missing = cur.filter(c => !used.has(c.id) && (c.status || '재원') === '재원');
+  const known = new Set(classes.map(c => c.name));
+  const newClasses = [...new Set(rows.flatMap(r => classesOf(r)))].filter(n => !known.has(n)).sort((a, b) => a.localeCompare(b, 'ko'));
+  return { rows, classes, add, update, same, missing, newClasses };
+}
+app.post('/api/students/sync', adminOnly, wrap(async (req, res) => {
+  const b = req.body || {};
+  const list = Array.isArray(b.rows) ? b.rows.slice(0, 2000) : [];
+  if (!list.length) return res.status(400).json({ error: '받은 명단이 비어 있습니다.' });
+  const p = await acaPlan(list);
+  const brief = s => ({ id: s.id, name: s.name, school: s.school, grade: s.grade, cls: classesOf(s).map(T.clsLabel).join(', ') });
+  const out = { total: p.rows.length, add: p.add.map(brief), update: p.update.map(u => ({ id: u.id, name: u.name, changes: u.changes.map(c => ({ what: c[1], from: c[2], to: c[3] })) })),
+    same: p.same, missing: p.missing.map(brief), newClasses: p.newClasses };
+  if (b.dry) return res.json({ dry: true, ...out });
+  /* 없는 수업부터 등록 (담당 강사는 '수업 정보'에서 지정) */
+  for (const name of p.newClasses) { const pc = T.parseClass(name); const d = { name, day: pc.day, time: pc.time, teacherIds: [], assistantIds: [] }; await q('insert into classes(id,data) values($1,$2)', [newId(), d]); p.classes.push(d); }
+  const client = await pool.connect();
+  try {
+    await client.query('begin');
+    for (const r of p.add) {
+      const d = cleanStudent({ ...r, roster: 'study', status: '재원' });
+      d.teacherIds = classTeachers(p.classes, classesOf(d));
+      await client.query('insert into students(id,data) values($1,$2)', [newId(), d]);
+    }
+    for (const u of p.update) {
+      const patch = {};
+      for (const c of u.changes) patch[c[0]] = c[0] === 'status' ? '재원' : u.row[c[0]];
+      if ('cls' in patch) { const t = classTeachers(p.classes, classesOf(u.row)); if (t.length) patch.teacherIds = t; } // 수업이 바뀌면 담당 강사도 수업 기준으로
+      await client.query('update students set data = data || $2::jsonb, updated_at=now() where id=$1', [u.id, JSON.stringify(patch)]);
+    }
+    if (b.retire) for (const m of p.missing) await client.query(`update students set data = data || '{"status":"퇴원"}'::jsonb, updated_at=now() where id=$1`, [m.id]);
+    await client.query('commit');
+  } catch (e) { await client.query('rollback'); throw e; } finally { client.release(); }
+  res.json({ dry: false, retired: b.retire ? p.missing.length : 0, ...out });
+}));
+
 /* 수업 명단 → 시험대비 명단으로 학생 가져오기 */
 /* 수업 명단 → 시험대비 명단
    중등~고1: 학생 하나 = 시험대비 하나 (수업 정보 미반영)
