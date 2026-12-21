@@ -1,5 +1,6 @@
 'use strict';
 /* META 시험공부 — 학습 기록 + 카카오 알림톡 발송 서버 */
+process.env.TZ = process.env.TZ || 'Asia/Seoul'; // "내일", "다음주 목요일"을 한국 날짜로 계산
 const express = require('express');
 const crypto = require('crypto');
 const path = require('path');
@@ -7,6 +8,9 @@ const { Pool } = require('pg');
 const { SolapiMessageService } = require('solapi');
 const T = require('./public/template.js');
 const { classify } = require('./lib/delivery');
+const MK = require('./public/makeup.js');
+const ICS = require('./lib/ics');
+const GC = require('./lib/gcal');
 
 const env = process.env;
 const PORT = Number(env.PORT) || 3000;
@@ -42,6 +46,8 @@ async function loadSettings() {
   for (const row of r.rows) S[row.key] = row.value;
   if (!S.sessionSecret) await saveSetting('sessionSecret', crypto.randomBytes(32).toString('hex'));
   if (!S.codePepper) await saveSetting('codePepper', crypto.randomBytes(32).toString('hex'));
+  if (!S.calSecret) await saveSetting('calSecret', crypto.randomBytes(32).toString('hex'));
+  applyGcal();
   await loadTeachers();
   // 설정 코드를 따로 안 줬으면 서버가 하나 만들어 로그에 남깁니다 (처음 설정 전까지만)
   if (!env.SETUP_TOKEN && !isConfigured()) {
@@ -133,6 +139,10 @@ async function migrate() {
     id text primary key, name text not null, code_key text not null unique,
     active boolean not null default true, created_at timestamptz not null default now())`);
   await q(`alter table teachers add column if not exists title text not null default '강사'`);
+  await q(`create table if not exists makeups(
+    id text primary key, date text not null, time text not null, data jsonb not null,
+    created_at timestamptz not null default now(), updated_at timestamptz not null default now())`);
+  await q('create index if not exists makeups_date on makeups(date)');
 }
 
 const newId = () => crypto.randomBytes(10).toString('hex');
@@ -334,6 +344,28 @@ app.use((req, res, next) => { res.set('X-Content-Type-Options', 'nosniff'); res.
 const wrap = fn => (req, res) => Promise.resolve(fn(req, res)).catch(e => { console.error(e); res.status(500).json({ error: '서버 오류가 발생했습니다.' }); });
 
 app.get('/healthz', (req, res) => res.send('ok'));
+
+/* ---------- 보강 일정: 캘린더 구독 주소 (로그인 없이 캘린더 앱이 읽어 감, 주소 자체가 열쇠) ---------- */
+const feedSig = uid => crypto.createHmac('sha256', S.calSecret).update('cal:' + uid).digest('hex').slice(0, 32);
+const feedToken = uid => `${uid}-${feedSig(uid)}`;
+function feedUser(token) {
+  const i = String(token || '').lastIndexOf('-'); if (i < 1) return null;
+  const uid = token.slice(0, i), a = Buffer.from(token.slice(i + 1)), b = Buffer.from(feedSig(uid));
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  if (uid === ADMIN_ID) return { role: 'admin' };
+  const te = TEACHERS.get(uid);
+  return te && te.active ? { role: 'teacher', tid: uid } : null;
+}
+const FEEDS = { 'all.ics': ['', '메타 보강'], 'normal.ics': ['normal', '메타 평상시 보강'], 'exam.ics': ['exam', '메타 시험대비 보강'] };
+app.get('/cal/:token/:file', wrap(async (req, res) => {
+  const user = feedUser(req.params.token), f = FEEDS[req.params.file];
+  if (!user || !f) return res.status(404).send('Not found');
+  const since = MK.ymd(new Date(Date.now() - 90 * 864e5));
+  const items = (await makeupsFor(user, since)).filter(x => !f[0] || x.kind === f[0]);
+  res.set('Content-Type', 'text/calendar; charset=utf-8');
+  res.set('Cache-Control', 'no-cache');
+  res.send(ICS.build(items, f[1]));
+}));
 
 app.post('/api/login', (req, res) => {
   const ip = req.ip, now = Date.now();
@@ -785,6 +817,143 @@ app.get('/api/sendlog', wrap(async (req, res) => {
   res.json(r.rows.map(recRow).filter(x => recVisible(req, x, mine)));
 }));
 
+/* ---------- 보강 일정 (평상시 보강 / 시험대비 보강) ---------- */
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+const okDate = d => { if (!DATE_RE.test(d)) return false; const p = d.split('-').map(Number), t = new Date(p[0], p[1] - 1, p[2]); return t.getMonth() === p[1] - 1 && t.getDate() === p[2]; };
+const mkRow = r => ({ id: r.id, date: r.date, time: r.time, ...r.data, createdAt: +r.created_at, updatedAt: +r.updated_at });
+/* 원장은 전체, 강사·조교는 본인이 넣은 일정과 담당 학생의 일정 */
+async function makeupsFor(user, since) {
+  const rows = (await q(`select * from makeups where date >= $1 and coalesce(data->>'deleted','') <> 'true' order by date, time`, [since || '0000-00-00'])).rows.map(mkRow);
+  if (user.role === 'admin') return rows;
+  const mine = new Set((await q(`select id from students where data->'teacherIds' ? $1`, [user.tid])).rows.map(r => r.id));
+  return rows.filter(x => x.createdBy === user.tid || (x.studentId && mine.has(x.studentId)));
+}
+async function makeupFor(req, id) {
+  const r = await q('select * from makeups where id=$1', [id]);
+  const x = r.rows[0] && mkRow(r.rows[0]);
+  if (!x || x.deleted) return null;
+  if (isAdmin(req) || x.createdBy === req.user.tid) return x;
+  return x.studentId && canSee(req, await getStudent(x.studentId)) ? x : null;
+}
+/* 화면에서 해석해 보낸 값을 쓰되, 날짜·시간이 비었으면 서버가 원문을 다시 해석 */
+async function cleanMakeup(req, b) {
+  const raw = str(b.text, 300);
+  const p = raw ? MK.parse(raw) : {};
+  const d = {
+    kind: ['normal', 'exam'].includes(b.kind) ? b.kind : (p.kind || 'normal'),
+    name: str(b.name, 80) || p.name || '', memo: str(b.memo, 500), raw,
+    dur: Math.max(10, Math.min(600, Math.round(num(b.dur) || p.dur || 60))), studentId: ''
+  };
+  const date = okDate(b.date) ? b.date : (p.date || ''), time = TIME_RE.test(b.time) ? b.time : (p.time || '');
+  if (!d.name) return { error: '누구 보강인지 이름을 적어 주세요. (예: 김민수 12/24 저녁 7시 보강)' };
+  if (!date) return { error: '날짜를 알 수 없습니다. (예: 12/24, 다음주 목요일, 내일)' };
+  if (!time) return { error: '시간을 알 수 없습니다. (예: 저녁 7시, 오후 3시 반, 19:30)' };
+  if (b.studentId) { const stu = await getStudent(String(b.studentId)); if (canSee(req, stu)) d.studentId = stu.id; }
+  return { d, date, time };
+}
+app.get('/api/makeups', wrap(async (req, res) => {
+  const since = okDate(req.query.from) ? req.query.from : MK.ymd(new Date(Date.now() - 30 * 864e5));
+  res.json(await makeupsFor(req.user, since));
+}));
+app.post('/api/makeups', wrap(async (req, res) => {
+  const c = await cleanMakeup(req, req.body || {});
+  if (c.error) return res.status(400).json({ error: c.error });
+  const dup = await q(`select 1 from makeups where date=$1 and time=$2 and data->>'name'=$3 and data->>'kind'=$4 and coalesce(data->>'deleted','') <> 'true' limit 1`, [c.date, c.time, c.d.name, c.d.kind]);
+  if (dup.rows[0]) return res.status(409).json({ error: '같은 이름·날짜·시간의 보강이 이미 들어 있습니다.' });
+  c.d.teacher = req.user.name; c.d.createdBy = req.user.tid || ADMIN_ID; c.d.seq = 0; c.d.gSynced = false;
+  const id = newId();
+  await q('insert into makeups(id,date,time,data) values($1,$2,$3,$4)', [id, c.date, c.time, c.d]);
+  res.json(await syncSoon(id));
+}));
+app.put('/api/makeups/:id', wrap(async (req, res) => {
+  const old = await makeupFor(req, req.params.id);
+  if (!old) return res.status(404).json({ error: '보강 일정을 찾을 수 없습니다.' });
+  const c = await cleanMakeup(req, { ...(req.body || {}), text: '' });
+  if (c.error) return res.status(400).json({ error: c.error });
+  const patch = { kind: c.d.kind, name: c.d.name, memo: c.d.memo, dur: c.d.dur, studentId: c.d.studentId || (c.d.name === old.name ? old.studentId || '' : ''), seq: (old.seq || 0) + 1, gSynced: false };
+  await q('update makeups set date=$2, time=$3, data = data || $4::jsonb, updated_at=now() where id=$1', [old.id, c.date, c.time, JSON.stringify(patch)]);
+  res.json(await syncSoon(old.id));
+}));
+app.delete('/api/makeups/:id', wrap(async (req, res) => {
+  const old = await makeupFor(req, req.params.id);
+  if (!old) return res.status(404).json({ error: '보강 일정을 찾을 수 없습니다.' });
+  if (GCAL) { // 구글 캘린더에서 지운 뒤에 완전히 지움
+    await q(`update makeups set data = data || '{"deleted":true,"gSynced":false}'::jsonb, updated_at=now() where id=$1`, [old.id]);
+    await syncSoon(old.id);
+  } else await q('delete from makeups where id=$1', [old.id]);
+  res.json({ ok: true });
+}));
+
+/* 구글 캘린더 바로 기입 (서비스 계정 키를 넣었을 때만) */
+let GCAL = null, gcalErr = '';
+function applyGcal() {
+  GCAL = null;
+  if (S.gcalKey && S.gcalCalendarId) { try { GCAL = GC.create(GC.parseKey(S.gcalKey), S.gcalCalendarId); } catch (e) { gcalErr = e.message; } }
+}
+async function syncMakeup(id) {
+  if (!GCAL) return;
+  const r = await q('select * from makeups where id=$1', [id]);
+  const x = r.rows[0] && mkRow(r.rows[0]);
+  if (!x || x.gSynced === true) return;
+  try {
+    if (x.deleted) { await GCAL.remove(id); await q('delete from makeups where id=$1', [id]); }
+    else { await GCAL.upsert(x); await q(`update makeups set data = data || '{"gSynced":true,"gError":null}'::jsonb where id=$1 and coalesce((data->>'seq')::int, 0) = $2 and coalesce(data->>'deleted','') <> 'true'`, [id, x.seq || 0]); } // 그 사이 또 바뀌었으면 다음 차례에 다시
+    gcalErr = '';
+  } catch (e) {
+    gcalErr = String(e.message).slice(0, 300);
+    await q(`update makeups set data = data || $2::jsonb where id=$1`, [id, JSON.stringify({ gError: gcalErr })]);
+  }
+}
+/* 저장 직후 바로 넣어 보고(최대 6초 기다림), 늦거나 실패하면 1분마다 다시 시도 */
+async function syncSoon(id) {
+  if (GCAL) await Promise.race([syncMakeup(id).catch(() => {}), new Promise(r => setTimeout(r, 6000))]);
+  const r = await q('select * from makeups where id=$1', [id]);
+  return r.rows[0] ? mkRow(r.rows[0]) : { id, deleted: true };
+}
+let gsyncing = false;
+async function pollGcal() {
+  if (!GCAL || gsyncing) return;
+  gsyncing = true;
+  try {
+    const r = await q(`select id from makeups where coalesce(data->>'gSynced','false') <> 'true' order by updated_at limit 50`);
+    for (const row of r.rows) await syncMakeup(row.id);
+  } catch (e) { console.error('구글 캘린더 동기화 오류:', e.message); }
+  finally { gsyncing = false; }
+}
+app.get('/api/calendar', wrap(async (req, res) => {
+  const t = feedToken(isAdmin(req) ? ADMIN_ID : req.user.tid);
+  const out = { feeds: { all: `/cal/${t}/all.ics`, normal: `/cal/${t}/normal.ics`, exam: `/cal/${t}/exam.ics` }, google: { on: !!GCAL } };
+  if (isAdmin(req)) {
+    const n = GCAL ? (await q(`select count(*)::int as n from makeups where coalesce(data->>'gSynced','false') <> 'true'`)).rows[0].n : 0;
+    out.google = { on: !!GCAL, email: GCAL ? GCAL.email : '', calendarId: S.gcalCalendarId || '', error: gcalErr, waiting: n };
+  }
+  res.json(out);
+}));
+app.put('/api/calendar/google', adminOnly, wrap(async (req, res) => {
+  const b = req.body || {};
+  if (b.off) {
+    await saveSetting('gcalKey', null); await saveSetting('gcalCalendarId', ''); applyGcal(); gcalErr = '';
+    await q(`delete from makeups where data->>'deleted' = 'true'`);
+    return res.json({ ok: true, on: false });
+  }
+  const calendarId = str(b.calendarId, 200);
+  if (!calendarId) return res.status(400).json({ error: '캘린더 ID를 넣어 주세요. (구글 캘린더 → 설정 → 캘린더 통합 → 캘린더 ID)' });
+  let key;
+  try { key = b.keyJson ? GC.parseKey(b.keyJson) : (S.gcalKey ? GC.parseKey(S.gcalKey) : null); } catch (e) { return res.status(400).json({ error: e.message }); }
+  if (!key) return res.status(400).json({ error: '서비스 계정 키(JSON)를 붙여넣어 주세요.' });
+  try { await GC.create(key, calendarId).check(); }
+  catch (e) { return res.status(400).json({ error: e.message, email: key.client_email }); }
+  await saveSetting('gcalKey', key); await saveSetting('gcalCalendarId', calendarId); applyGcal(); gcalErr = '';
+  await q(`update makeups set data = data || '{"gSynced":false}'::jsonb where date >= $1`, [MK.ymd(new Date(Date.now() - 7 * 864e5))]); // 이미 넣어 둔 보강도 올림
+  pollGcal();
+  res.json({ ok: true, on: true, email: key.client_email });
+}));
+/* 구독 주소 새로 만들기: 예전 주소는 모두 끊김 */
+app.post('/api/calendar/reset', adminOnly, wrap(async (req, res) => {
+  await saveSetting('calSecret', crypto.randomBytes(32).toString('hex'));
+  res.json({ ok: true });
+}));
+
 /* 엑셀 백업 */
 const DELIVERY_LABEL = { kakao: '카톡 도착', sms: '문자로 도착', pending: '확인 중', unknown: '확인 중', failed: '도착 실패' };
 app.get('/api/export.csv', wrap(async (req, res) => {
@@ -811,4 +980,5 @@ migrate().then(loadSettings).then(() => repairClasses().catch(e => console.error
   detectServerIp();
   app.listen(PORT, () => console.log(`META 시험공부 서버 실행 중: ${PORT} (알림톡 ${ALIM_ON ? '켜짐' : '꺼짐'}, 처음 설정 ${isConfigured() ? '완료' : '대기'})`));
   setInterval(pollDeliveries, Number(env.DELIVERY_POLL_MS) || 60e3); setTimeout(pollDeliveries, 5e3);
+  setInterval(pollGcal, Number(env.GCAL_POLL_MS) || 60e3); setTimeout(pollGcal, 8e3);
 }).catch(e => { console.error('DB 준비 실패:', e); process.exit(1); });
