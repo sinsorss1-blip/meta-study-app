@@ -163,6 +163,8 @@ function cleanStudent(b) {
   for (const f of ['examName', 'examSubject', 'examRange', 'examBook']) d[f] = str(b[f], 200);
   d.examBooks = Array.isArray(b.examBooks) ? b.examBooks.map(x => str(x, 100)).filter(Boolean).slice(0, 12) : (d.examBook ? [d.examBook] : []);
   d.examDate = DATE_RE.test(b.examDate) ? b.examDate : '';
+  d.selfTimes = str(b.selfTimes, 200); // 자습 시간 (시험대비)
+  d.selfWalkIn = DATE_RE.test(b.selfWalkIn) ? b.selfWalkIn : ''; // 자습 시간이 아닌데 온 날
   d.teacherIds = Array.isArray(b.teacherIds) ? [...new Set(b.teacherIds.map(String))].filter(id => id === ADMIN_ID || TEACHERS.has(id)) : [];
   return d;
 }
@@ -225,6 +227,7 @@ function phoneOf(stu) { return (stu && stu.phone || '').replace(/\D/g, ''); }
 
 /* 기록 종류에 맞는 알림톡 템플릿: 시험대비 → exam_v1(등록됐으면), 학습 → study_v2(등록됐으면), 아니면 처음 승인된 study_v1 */
 function tplFor(mode) {
+  if (mode === 'self') return { key: 'self_v1', id: S.tplSelfId || null };
   if (mode === 'exam' && S.tplExamId) return { key: 'exam_v1', id: S.tplExamId };
   if (S.tplStudyV2Id) return { key: 'study_v2', id: S.tplStudyV2Id };
   return { key: 'study_v1', id: SOL.tpl };
@@ -263,6 +266,7 @@ async function sendAlimtalk(rec, stu) {
   const to = phoneOf(stu);
   if (!/^01\d{8,9}$/.test(to)) throw new Error('학부모 휴대폰 번호가 없거나 올바르지 않습니다.');
   const tp = tplFor(rec.mode);
+  if (!tp.id) throw new Error('자습 안내 알림톡 템플릿이 아직 등록되지 않았습니다. 승인 후 알림톡 설정 ④에 템플릿 ID를 넣어 주세요.');
   const v = T.fit(T.vars(rec, stu, tp.key), tp.key);
   const variables = {};
   for (const [k, val] of Object.entries(v)) variables['#{' + k + '}'] = val;
@@ -457,7 +461,7 @@ async function myClasses(req) {
 function recVisible(req, rec, mine) {
   if (isAdmin(req)) return true;
   if (!rec) return false;
-  if (rec.mode === 'exam') return true;
+  if (rec.mode === 'exam' || rec.mode === 'self') return true;
   if (rec.createdBy && rec.createdBy === req.user.tid) return true;
   return !!(rec.cls && mine && mine.has(rec.cls));
 }
@@ -513,15 +517,15 @@ app.get('/api/settings', (req, res) => {
     pfId: SOL.pfId, templateId: SOL.tpl, sender: SOL.from,
     keyTail: SOL.key ? SOL.key.slice(-4) : '', hasSecret: !!SOL.secret,
     fromEnv: !!(env.SOLAPI_API_KEY || env.SOLAPI_API_SECRET),
-    adminName: adminName(), tplStudyV2Id: S.tplStudyV2Id || '', tplExamId: S.tplExamId || '',
-    tpl: { study: tplFor('study').key, exam: tplFor('exam').key }
+    adminName: adminName(), tplStudyV2Id: S.tplStudyV2Id || '', tplExamId: S.tplExamId || '', tplSelfId: S.tplSelfId || '',
+    tpl: { study: tplFor('study').key, exam: tplFor('exam').key, self: 'self_v1' }
   });
 });
 app.put('/api/settings', wrap(async (req, res) => {
   const b = req.body || {};
   await saveSolapiFields(b);
   if (b.adminName !== undefined) await saveSetting('adminName', str(b.adminName, 30) || '민지홍 원장');
-  for (const k of ['tplStudyV2Id', 'tplExamId']) if (b[k] !== undefined) await saveSetting(k, str(b[k], 100));
+  for (const k of ['tplStudyV2Id', 'tplExamId', 'tplSelfId']) if (b[k] !== undefined) await saveSetting(k, str(b[k], 100));
   if (b.newPassword !== undefined && b.newPassword !== '') {
     if (env.APP_PASSWORD) return res.status(400).json({ error: '접속 코드가 서버 설정 파일에 들어 있어 여기서 바꿀 수 없습니다.' });
     if (String(b.newPassword).length < 6) return res.status(400).json({ error: '접속 코드는 6자 이상으로 정해 주세요.' });
@@ -550,7 +554,7 @@ app.get('/api/bootstrap', wrap(async (req, res) => {
     classes: await allClasses(),
     students: s.rows.map(r => ({ ...stuRow(r), lead: leadFrom(r.data, twinOf(r.data)), lastRecordAt: lastMap[r.id] || null })),
     pending: p.rows.map(recRow).filter(x => recVisible(req, x, mine)),
-    config: { alimtalk: ALIM_ON, smsFallback: ALIM_ON && !!SOL.from, tpl: { study: tplFor('study').key, exam: tplFor('exam').key } }
+    config: { alimtalk: ALIM_ON, smsFallback: ALIM_ON && !!SOL.from, selfReady: !!S.tplSelfId, tpl: { study: tplFor('study').key, exam: tplFor('exam').key, self: 'self_v1' } }
   });
 }));
 
@@ -837,6 +841,77 @@ app.delete('/api/records/:id', wrap(async (req, res) => {
 }));
 
 /* 직접 보낸 경우(복사·붙여넣기) 전송 표시 */
+/* ---------- 자습 관리 (시험대비 명단) ---------- */
+const SELF_KEYS = Object.keys(T.SELF);
+app.get('/api/self', wrap(async (req, res) => {
+  const date = DATE_RE.test(req.query.date) ? req.query.date : todayYmd();
+  const r = await q(`select * from records where date=$1 and data->>'mode' = 'self' order by created_at`, [date]);
+  const out = [];
+  for (const row of r.rows) { const x = recRow(row); if (isAdmin(req) || canSee(req, await getStudent(x.studentId))) out.push(x); }
+  res.json({ date, records: out });
+}));
+async function selfRecordFor(req, studentId, create) {
+  const stu = await getStudent(String(studentId || ''));
+  if (!canSee(req, stu) || stu.roster !== 'exam') return { err: '학생을 찾을 수 없습니다.' };
+  const date = todayYmd();
+  const cur = (await q(`select * from records where student_id=$1 and date=$2 and data->>'mode' = 'self' and not sent order by created_at desc limit 1`, [stu.id, date])).rows[0];
+  if (cur || !create) return { stu, rec: cur ? recRow(cur) : null };
+  const slot = T.selfSlotNow(stu.selfTimes) || T.selfSlotToday(stu.selfTimes)[0];
+  const d = { mode: 'self', date, checks: [], cmt: '', studentName: stu.name, sendStatus: null,
+    selfSlot: slot ? `${slot.start}~${slot.end}` : '', walkIn: !slot && stu.selfWalkIn === date,
+    teacher: req.user.name, teacherName: req.user.plain || req.user.name, createdBy: req.user.tid || 'admin' };
+  d.lead = await leadOf(stu, req.user.tid);
+  const ins = await q('insert into records(id,student_id,date,sent,data) values($1,$2,$3,false,$4) returning *', [newId(), stu.id, date, d]);
+  return { stu, rec: recRow(ins.rows[0]) };
+}
+app.post('/api/self/check', wrap(async (req, res) => {
+  const b = req.body || {};
+  if (!SELF_KEYS.includes(b.status)) return res.status(400).json({ error: '자습 상태를 골라 주세요.' });
+  const { err, rec } = await selfRecordFor(req, b.studentId, true);
+  if (err) return res.status(404).json({ error: err });
+  const checks = [...(rec.checks || []), { at: Date.now(), s: b.status, by: req.user.name }].slice(-30);
+  res.json(await patchRecord(rec.id, { checks }));
+}));
+app.post('/api/self/undo', wrap(async (req, res) => {
+  const { err, rec } = await selfRecordFor(req, (req.body || {}).studentId, false);
+  if (err || !rec) return res.status(404).json({ error: err || '되돌릴 기록이 없습니다.' });
+  const checks = (rec.checks || []).slice(0, -1);
+  if (!checks.length && !rec.cmt) { await q('delete from records where id=$1', [rec.id]); return res.json({ deleted: rec.id }); }
+  res.json(await patchRecord(rec.id, { checks }));
+}));
+app.post('/api/self/note', wrap(async (req, res) => {
+  const b = req.body || {};
+  const note = str(b.note, 1000);
+  const { err, rec } = await selfRecordFor(req, b.studentId, !!note);
+  if (err) return res.status(404).json({ error: err });
+  if (!rec) return res.json(null);
+  res.json(await patchRecord(rec.id, { cmt: note }));
+}));
+app.post('/api/self/walkin', wrap(async (req, res) => {
+  const b = req.body || {};
+  const stu = await getStudent(String(b.studentId || ''));
+  if (!canSee(req, stu) || stu.roster !== 'exam') return res.status(404).json({ error: '학생을 찾을 수 없습니다.' });
+  const v = b.on === false ? '' : todayYmd();
+  const r = await q(`update students set data = jsonb_set(data, '{selfWalkIn}', to_jsonb($2::text)) where id=$1 returning *`, [stu.id, v]);
+  res.json(stuRow(r.rows[0]));
+}));
+/* 자습 시간 일괄 등록: 이름 · (학교) · 자습 시간 — 같은 학생의 시험대비 항목 모두에 넣음 */
+app.post('/api/self/times', adminOnly, wrap(async (req, res) => {
+  const rows = Array.isArray(req.body && req.body.rows) ? req.body.rows.slice(0, 500) : [];
+  const all = (await q(`select id, data from students where data->>'roster' = 'exam'`)).rows;
+  let updated = 0; const notFound = [], bad = [];
+  for (const x of rows) {
+    const name = str(x && x.name, 100), school = str(x && x.school, 100), times = str(x && x.times, 200);
+    if (!name) continue;
+    if (times && !T.parseSelfTimes(times).length) { bad.push(name); continue; }
+    const hit = all.filter(r => r.data.name === name && (!school || (r.data.school || '') === school));
+    if (!hit.length) { notFound.push(name); continue; }
+    for (const r of hit) await q(`update students set data = jsonb_set(data, '{selfTimes}', to_jsonb($2::text)) where id=$1`, [r.id, times]);
+    updated++;
+  }
+  res.json({ updated, notFound, bad });
+}));
+
 /* 조교는 기록만, 전송은 강사·원장 */
 const isAssistant = req => req.user.role !== 'admin' && (TEACHERS.get(req.user.tid) || {}).title === '조교';
 app.use(['/api/records/:id/mark', '/api/records/:id/send', '/api/send-batch'], (req, res, next) =>

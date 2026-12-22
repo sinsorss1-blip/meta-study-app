@@ -131,6 +131,69 @@
     }
   };
 
+  /* 자습 관리: 클릭 한 번 = 확인 한 번 */
+  const SELF = {
+    great: { emoji: '😊', label: '집중 잘 함', msg: '😊 집중해서 열심히 공부하고 있어요! ✏️' },
+    ok: { emoji: '🙂', label: '보통', msg: '🙂 차분하게 자습하고 있어요.' },
+    low: { emoji: '😐', label: '열심히 안 함', msg: '😐 집중이 조금 흐트러졌어요. 다시 마음 잡도록 챙길게요 💪' },
+    sleepy: { emoji: '😴', label: '많이 조는 중', msg: '😴 졸음과 싸우는 중이에요… 깨워서 다시 시작했어요 ☕' }
+  };
+  const hm = t => { const d = new Date(t); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+  function selfLines(r, multiline) {
+    const l = (r.checks || []).filter(c => SELF[c.s]).map(c => `${hm(c.at)} ${SELF[c.s].msg}`);
+    if (!l.length) return '';
+    return l.length > 1 && multiline ? '\n' + l.map(x => '- ' + x).join('\n') : l.join(' / ');
+  }
+  function selfTimeText(r) {
+    const c = (r.checks || []).map(x => x.at).sort((a, b) => a - b);
+    if (T(r.selfSlot)) return T(r.selfSlot);
+    return c.length ? `추가 자습 (${hm(c[0])} 도착)` : (r.walkIn ? '추가 자습' : '');
+  }
+  TPL.self_v1 = {
+    label: '자습 안내',
+    text: [
+      '안녕하세요, 학부모님. 메타과학학원입니다.',
+      '#{이름} 학생의 #{날짜} 자습 모습을 안내드립니다.',
+      '',
+      '■ 자습 시간: #{자습시간}',
+      '■ 자습 모습: #{자습모습}',
+      '■ 특이사항: #{특이사항}',
+      '',
+      '본 메시지는 메타과학학원에 등록된 학생의 학부모님께 발송되는 자습 안내입니다.'
+    ].join('\n'),
+    fit: ['자습모습', '특이사항'],
+    build(r, s) {
+      return {
+        '이름': name(r, s), '날짜': fmtDate(r.date), '자습시간': selfTimeText(r) || '-',
+        '자습모습': selfLines(r, true) || '-', '특이사항': T(r.cmt) || '-'
+      };
+    }
+  };
+  /* 자습 시간 "월수금 18:00-22:00, 토 13:00~17:00" → [{days:'월수금', start:'18:00', end:'22:00'}] */
+  function parseSelfTimes(str) {
+    const out = [];
+    for (const part of String(str || '').split(/[,，/\n]+/)) {
+      const m = part.replace(/\s+/g, ' ').match(/([월화수목금토일매일평주말\s]+)\s*(\d{1,2})(?::(\d{2}))?\s*[-~]\s*(\d{1,2})(?::(\d{2}))?/);
+      if (!m) continue;
+      let days = m[1].replace(/\s/g, '').replace('매일', '월화수목금토일').replace('평일', '월화수목금').replace('주말', '토일');
+      days = [...new Set(days.replace(/[^월화수목금토일]/g, ''))].join('');
+      if (!days) continue;
+      const p = (h, mm) => `${String(+h).padStart(2, '0')}:${mm || '00'}`;
+      out.push({ days, start: p(m[2], m[3]), end: p(m[4], m[5]) });
+    }
+    return out;
+  }
+  /* 지금(또는 주어진 시각) 자습 시간인 칸: 시작 10분 전부터 끝까지 */
+  function selfSlotNow(str, now) {
+    const d = now ? new Date(now) : new Date(), dow = '일월화수목금토'[d.getDay()], min = d.getHours() * 60 + d.getMinutes();
+    const toMin = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+    return parseSelfTimes(str).find(x => x.days.includes(dow) && min >= toMin(x.start) - 10 && min <= toMin(x.end)) || null;
+  }
+  function selfSlotToday(str, now) {
+    const d = now ? new Date(now) : new Date(), dow = '일월화수목금토'[d.getDay()];
+    return parseSelfTimes(str).filter(x => x.days.includes(dow));
+  }
+
   const tpl = key => TPL[key] || TPL.study_v1;
   const vars = (r, s, key) => tpl(key).build(r, s || {});
   const render = (v, key) => tpl(key).text.replace(/#\{(.+?)\}/g, (m, k) => (v[k] !== undefined ? v[k] : ''));
@@ -188,7 +251,7 @@
     return out.map(normCls).filter(Boolean);
   }
 
-  const api = { parseClass, clsLabel, subjectOf, isUpper, classesOf, normCls, TPL, MAX, TEMPLATE: TPL.study_v1.text, fmtDate, dday, scoreText, hwText, examText, booksOf, booksText, vars, render, fit, message };
+  const api = { SELF, selfLines, selfTimeText, parseSelfTimes, selfSlotNow, selfSlotToday, parseClass, clsLabel, subjectOf, isUpper, classesOf, normCls, TPL, MAX, TEMPLATE: TPL.study_v1.text, fmtDate, dday, scoreText, hwText, examText, booksOf, booksText, vars, render, fit, message };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.MetaTemplate = api;
 })(typeof self !== 'undefined' ? self : this);

@@ -117,6 +117,14 @@ h2{font-size:20px;margin:0;font-weight:800}
     </div>
   </section>
 
+  <section id="v-self" hidden>
+    <div class="vh"><h2>자습 관리</h2><span class="mute" id="sfNow" style="margin:0"></span></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px"><button class="btn" id="sfAddBtn">+ 자습 시간 아닌데 온 학생</button><button class="btn" id="sfTimesBtn" hidden>자습 시간 등록</button><button class="btn kk" id="sfSendAll" hidden>오늘 자습 안내 모두 보내기</button></div>
+    <div id="sfAdd" hidden style="margin:6px 0 10px"><input id="sfQ" type="search" placeholder="시험대비 학생 이름으로 찾기"><div class="list" id="sfAddList" style="margin-top:8px"></div></div>
+    <p class="note" id="sfNote" hidden></p>
+    <div id="sfList"></div>
+  </section>
+
   <section id="v-makeup" hidden>
     <div class="vh"><h2 id="mkTitle">보강 일정</h2><button class="btn" id="mkCalBtn">캘린더 연동</button></div>
     <div class="seg" id="mkSub" hidden role="group" aria-label="시험대비 보강 종류" style="margin-bottom:12px"><button type="button" data-s="reg" aria-pressed="true">보강</button><button type="button" data-s="final" aria-pressed="false">직전보강</button></div>
@@ -195,8 +203,9 @@ h2{font-size:20px;margin:0;font-weight:800}
 </main>
 
 <style>
-.tabs{position:fixed;inset:auto 0 0;display:grid;grid-template-columns:repeat(5,1fr);background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
-.tabs button{border:0;background:none;display:grid;justify-items:center;gap:2px;padding:8px 0 10px;font-size:12px;color:var(--mute);position:relative;min-height:58px}
+.tabs{position:fixed;inset:auto 0 0;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+.tabs button[hidden]{display:none}
+.tabs button{border:0;background:none;display:grid;justify-items:center;gap:2px;padding:8px 0 10px;font-size:12px;color:var(--mute);position:relative;min-height:58px;white-space:nowrap;letter-spacing:-.02em}
 .tabs svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .tabs [aria-current=page]{color:var(--brand);font-weight:700}
 .bd{position:absolute;top:4px;left:calc(50% + 6px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--hot);color:#fff;font-size:11px;font-weight:700;line-height:18px}
@@ -204,6 +213,7 @@ h2{font-size:20px;margin:0;font-weight:800}
 <nav class="tabs">
   <button data-v="students"><svg viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>학습 기록</button>
   <button data-v="makeup"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18M12 13v5M9.5 15.5h5"/></svg>보강</button>
+  <button data-v="self" id="selfTab" hidden><svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg>자습</button>
   <button data-v="send"><svg viewBox="0 0 24 24"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/></svg>전송 대기<span class="bd" id="pBadge" hidden></span></button>
   <button data-v="log"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>전송 내역</button>
   <button data-v="manage"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg>학생 관리</button>
@@ -244,6 +254,18 @@ textarea{resize:vertical;line-height:1.5}
 .tv{font-weight:700}.tl{color:var(--mute)}
 .hh{display:flex;justify-content:space-between;align-items:baseline;margin-top:6px}
 .hh h5{margin:0;font-size:16px}
+.sf-card{border:1px solid var(--line);border-radius:16px;padding:14px;background:var(--card);display:grid;gap:10px}
+.sf-card.done{border-color:var(--ok)}
+.sf-h{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.sf-h b{font-size:18px}.sf-h small{color:var(--mute);font-size:13px}
+.sf-btns{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.sf-btns button{min-height:68px;border-radius:14px;border:1px solid var(--line);background:var(--soft);display:grid;place-items:center;gap:2px;font-size:13px;font-weight:600;color:var(--ink);padding:6px 2px}
+.sf-btns button span{font-size:28px;line-height:1}
+.sf-btns button:active{transform:scale(.96)}
+.sf-btns button.last{border-color:var(--brand);background:color-mix(in srgb,var(--brand) 12%,var(--card))}
+.sf-tl{display:flex;flex-wrap:wrap;gap:6px}.sf-tl span{font-size:13px;padding:4px 10px;border-radius:99px;background:var(--soft)}
+.sf-msg{font-size:14px;line-height:1.5;background:var(--soft);border-radius:12px;padding:8px 10px;margin:0}
+.sf-foot{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.sf-foot input{flex:1;min-width:160px;min-height:44px}
+.sf-sec{margin:18px 0 8px;font-size:15px;color:var(--mute);font-weight:700}
 .rec{border:1px solid var(--line);border-radius:14px;padding:14px;background:var(--card);display:grid;gap:8px}
 .rh{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
 .rh b{font-size:15px}
@@ -406,6 +428,7 @@ pre.tpl{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:1
     <label>학부모 휴대폰<input id="sPhone" type="tel" inputmode="tel" placeholder="010-0000-0000"></label>
     <fieldset id="sClsPickF" hidden><legend>수강 수업 고르기</legend><input id="sClsQ" type="search" placeholder="과목·요일로 찾기 (예: 물리, 토)" style="margin-bottom:8px"><div class="seg" id="sClsPick" style="max-height:260px;overflow:auto"></div></fieldset>
     <label id="sExamSubjL">시험 과목<input id="sExamSubject" placeholder="예: 통합과학 / 물리학Ⅰ"><span class="small" style="font-weight:400">중학생·고1은 한 과목(예: 통합과학)으로 하나만, 고2부터는 과목마다 이 학생을 따로 추가하세요.</span></label>
+    <label id="sSelfL">자습 시간 (예: 월수금 18:00-22:00, 토 13:00-17:00)<input id="sSelfTimes" placeholder="비워 두면 자습 시간 없음"></label>
     <label id="sExamF">시험대비 교재 (한 줄에 한 권, 기록할 때 자동으로 나옵니다)<textarea id="sExamBooks" rows="3" placeholder="예:&#10;마더텅 물리학Ⅰ&#10;자이스토리 물리학Ⅰ&#10;학교 프린트"></textarea></label>
     <fieldset id="sTeachersF"><legend>담당 강사 (여러 명 가능)</legend><div class="seg" id="sTeachers"></div><p class="small" id="sTeachersNone" hidden>등록된 강사가 없습니다. ‘강사 관리’에서 먼저 등록해 주세요.</p></fieldset>
     <label>메모<textarea id="sMemo" rows="2" placeholder="목표 대학, 약한 단원 등"></textarea></label>
@@ -508,6 +531,16 @@ pre.tpl{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:1
   </div>
 </div></div>
 
+<div class="ov" id="ovSfT" hidden><div class="sh">
+  <div class="shh"><h3>자습 시간 등록</h3><button class="x" data-close aria-label="닫기">×</button></div>
+  <div class="shb">
+    <p class="small">엑셀에서 <b>이름 · 학교 · 자습 시간</b> 순서로 붙여넣으세요(학교는 비워도 됨). 시험대비 명단에서 같은 이름의 학생에 들어갑니다.<br>자습 시간 예: <b>월수금 18:00-22:00</b>, 여러 개면 쉼표로 <b>월수 18:00-21:00, 토 13:00-17:00</b> (평일·주말·매일도 됨). 자습 시간을 비우면 지워집니다.<br>학생 한 명씩은 학생 정보의 ‘자습 시간’ 칸에서 고쳐도 됩니다.</p>
+    <textarea id="sfTT" rows="8" placeholder="김민수	보문고	월수금 18:00-22:00"></textarea>
+    <p class="small" id="sfTInfo"></p>
+    <div class="foot"><button class="btn pri big" id="sfTGo">저장</button></div>
+  </div>
+</div></div>
+
 <div class="ov" id="ovCopy" hidden><div class="sh">
   <div class="shh"><h3>수업 명단에서 가져오기</h3><button class="x" data-close aria-label="닫기">×</button></div>
   <div class="shb">
@@ -547,6 +580,7 @@ pre.tpl{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:1
       <label>① 학습 안내 (기존, 승인됨)<input id="cTpl" spellcheck="false"></label>
       <label style="margin-top:8px">② 학습 안내 v2 — 담당 선생님·과제율·다음 과제 (승인 후 입력)<input id="cTpl2" spellcheck="false" placeholder="비워 두면 ①로 보냄"></label>
       <label style="margin-top:8px">③ 시험대비 안내 (승인 후 입력)<input id="cTplE" spellcheck="false" placeholder="비워 두면 학습 안내로 보냄"></label>
+      <label style="margin-top:8px">④ 자습 안내 (승인 후 입력)<input id="cTplS" spellcheck="false" placeholder="비워 두면 자습 안내는 알림톡으로 못 보냄"></label>
     </fieldset>
     <label>새 접속 코드 (바꿀 때만)<input id="cPw" type="password" autocomplete="new-password" placeholder="6자 이상"></label>
     <div class="foot"><button type="submit" class="btn pri big">저장</button></div>
@@ -597,7 +631,7 @@ pre.tpl{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:1
 
 <div class="toast" id="toast" role="status" hidden></div>
 
-<script src="/template.js?v=15"></script>
+<script src="/template.js?v=16"></script>
 <script src="/makeup.js?v=3"></script>
 <script>
 {
@@ -617,7 +651,7 @@ const GRADES=['','초5','초6','중1','중2','중3','고1','고2','고3','졸업
 const phoneOk=p=>/^01\d{8,9}$/.test(String(p||'').replace(/\D/g,''));
 
 let mode=ls.get('meta.mode','study')==='exam'?'exam':'study';
-const inMode=r=>(r.mode||'study')===mode;
+const inMode=r=>{const m=r.mode||'study';return m===mode||(mode==='exam'&&m==='self')};
 const inRoster=s=>(s.roster||'study')===mode;
 const tplKey=r=>(cfg.tpl&&cfg.tpl[(r&&r.mode)||'study'])||'study_v1';
 const tLabel=t=>`${t.name} ${t.title||'강사'}`;
@@ -654,7 +688,7 @@ $('#loginF').addEventListener('submit',async e=>{e.preventDefault();$('#loginE')
 $('#logout').addEventListener('click',async()=>{try{await api('/api/logout',{method:'POST'})}catch(e){}showLogin()});
 
 /* routing */
-const VIEWS=['students','makeup','send','log','manage'];
+const VIEWS=['students','makeup','self','send','log','manage'];
 const route=()=>{const h=location.hash.slice(1);const v=VIEWS.includes(h)?h:'students';VIEWS.forEach(x=>{$('#v-'+x).hidden=x!==v;$(`.tabs [data-v="${x}"]`).setAttribute('aria-current',x===v?'page':'false')})};
 addEventListener('hashchange',()=>{route();scrollTo(0,0)});
 document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>{location.hash=b.dataset.v}));
@@ -675,7 +709,7 @@ async function refresh(){
   try{
     const j=await api('/api/bootstrap');
     me=j.me||me;teachers=j.teachers||[];classes=j.classes||[];allStudents=j.students;students=allStudents.filter(inRoster);pending=j.pending;cfg=j.config;loaded=true;note('');
-    renderMe();renderCfg();renderStudents();renderPending();if(cur)renderStuHead();if(!$('#ovT').hidden)renderTeachers();
+    renderMe();renderCfg();renderStudents();renderPending();if(location.hash==='#self')renderSelf();if(cur)renderStuHead();if(!$('#ovT').hidden)renderTeachers();
   }catch(e){if(!e.auth){loaded=true;note('서버에 연결할 수 없습니다. '+(e.message||''));renderStudents()}}
 }
 async function loadHist(){
@@ -705,6 +739,7 @@ function renderMe(){
 }
 function applyMode(){
   document.body.classList.toggle('exam',mode==='exam');
+  $('#selfTab').hidden=mode!=='exam';if(mode!=='exam'&&location.hash==='#self')location.hash='students';
   document.querySelectorAll('.modes button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)));
   $('#brandT').textContent=mode==='exam'?'META 시험대비':'META 학습관리';
   document.title=mode==='exam'?'META 시험대비':'META 학습관리';
@@ -851,6 +886,7 @@ function badge(r){
   return '<span class="badge hot">미전송</span>';
 }
 function recCard(r,withName){
+  if(r.mode==='self')return selfRecCard(r,withName);
   const st=students.find(s=>s.id===r.studentId);
   const nm=st?st.name:(r.studentName||'');
   const hwt=T.hwText(r);
@@ -869,7 +905,7 @@ function renderPending(){
   $('#stP').textContent=loaded?pm.length:'–';
   const b=$('#pBadge');b.textContent=pm.length;b.hidden=!pm.length;
   const l=pm.slice().sort(cmpRec);
-  const sendable=l.filter(r=>phoneOk((students.find(s=>s.id===r.studentId)||{}).phone));
+  const sendable=l.filter(r=>(r.mode!=='self'||cfg.selfReady)&&phoneOk((students.find(s=>s.id===r.studentId)||{}).phone));
   const sa=$('#sendAll');sa.hidden=isAsst()||!(cfg.alimtalk&&sendable.length);sa.textContent=`모두 보내기 (${sendable.length}건)`;
   $('#pList').innerHTML=l.length?l.map(r=>recCard(r,true)).join(''):'<p class="empty">전송 대기 중인 기록이 없습니다.</p>';
 }
@@ -998,7 +1034,7 @@ async function doSend(force){
   const b=$('#msgActs [data-m="send"],#msgActs [data-m="resend"]');if(b){b.disabled=true;b.textContent='보내는 중…'}
   try{const j=await api(`/api/records/${msgRec.id}/send`,{method:'POST',body:{force:!!force}});msgRec=j.record;upsert(j.record);close('ovMsg');toast('알림톡을 보냈습니다.')}
   catch(e){if(e.record){msgRec=e.record;upsert(e.record)}fail(e);msgActs()}
-  finally{busy=false;renderPending();renderHist()}
+  finally{busy=false;renderPending();renderHist();if(location.hash==='#self')loadSelf()}
 }
 $('#msgActs').addEventListener('click',async e=>{
   const b=e.target.closest('[data-m]');if(!b)return;
@@ -1028,7 +1064,7 @@ $('#msgActs').addEventListener('click',async e=>{
 
 /* send all */
 $('#sendAll').addEventListener('click',()=>{
-  const ids=pending.filter(r=>inMode(r)&&phoneOk((students.find(s=>s.id===r.studentId)||{}).phone)).map(r=>r.id);
+  const ids=pending.filter(r=>inMode(r)&&(r.mode!=='self'||cfg.selfReady)&&phoneOk((students.find(s=>s.id===r.studentId)||{}).phone)).map(r=>r.id);
   if(!ids.length)return;
   confirmDlg(`알림톡 ${ids.length}건을 보낼까요?`,'전송 대기 중이고 학부모 휴대폰 번호가 있는 기록을 한꺼번에 보냅니다. 번호가 없는 기록은 남겨 둡니다.','보내기',async()=>{
     const b=$('#sendAll');b.disabled=true;b.textContent='보내는 중…';
@@ -1038,11 +1074,11 @@ $('#sendAll').addEventListener('click',()=>{
 });
 
 /* student form */
-const SF={sName:'name',sSchool:'school',sGrade:'grade',sCls:'cls',sStatus:'status',sPhone:'phone',sMemo:'memo',sExamSubject:'examSubject'};
+const SF={sName:'name',sSchool:'school',sGrade:'grade',sCls:'cls',sStatus:'status',sPhone:'phone',sMemo:'memo',sExamSubject:'examSubject',sSelfTimes:'selfTimes'};
 function openSF(s){
   editStu=s||null;const ex=s?s.roster==='exam':mode==='exam';
   $('#sfTitle').textContent=s?'학생 정보 수정':(ex?'시험대비 명단에 학생 추가':'학습관리 명단에 학생 추가');
-  $('#sExamF').hidden=!ex;$('#sExamSubjL').hidden=!ex;$('#sClsL').hidden=ex;
+  $('#sExamF').hidden=!ex;$('#sExamSubjL').hidden=!ex;$('#sSelfL').hidden=!ex;$('#sClsL').hidden=ex;
   $('#sClsQ').value='';renderClsPick(ex);$('#sExamBooks').value=stuBooks(s).join('\n');
   $('#sTeachersF legend').textContent=ex?'담당 (조교·강사, 여러 명 가능)':'담당 강사 (여러 명 가능)';
   for(const[k,f]of Object.entries(SF))$('#'+k).value=s?(s[f]??(k==='sStatus'?'재원':'')):(k==='sStatus'?'재원':'');
@@ -1058,6 +1094,8 @@ $('#sf').addEventListener('submit',async e=>{
   d.teacherIds=[...document.querySelectorAll('#sTeachers [aria-pressed="true"]')].map(b=>b.dataset.tid);
   d.roster=editStu?(editStu.roster||'study'):mode;
   d.examBooks=$('#sExamBooks').value.split('\n').map(x=>x.trim()).filter(Boolean);
+  d.selfWalkIn=editStu?(editStu.selfWalkIn||''):'';
+  if(d.selfTimes&&!T.parseSelfTimes(d.selfTimes).length)return toast('자습 시간 형식을 확인해 주세요. (예: 월수금 18:00-22:00)');
   if(!d.name)return toast('이름을 입력해 주세요.');
   if(d.phone&&!phoneOk(d.phone))return toast('학부모 휴대폰 번호를 확인해 주세요. (예: 010-1234-5678)');
   try{if(editStu)await api('/api/students/'+editStu.id,{method:'PUT',body:d});else await api('/api/students',{method:'POST',body:d});
@@ -1190,16 +1228,16 @@ async function openSettings(){
     $('#setIp').textContent=c.serverIp?`이 서버의 IP: ${c.serverIp} — 솔라피 API Key의 허용 IP에 이 주소를 넣어 주세요.`:'';
     $('#cKey').value='';$('#cKey').placeholder=c.keyTail?`등록됨 (…${c.keyTail}) · 바꿀 때만 입력`:'솔라피 API Key';
     $('#cSecret').value='';$('#cSecret').placeholder=c.hasSecret?'등록됨 · 바꿀 때만 입력':'솔라피 API Secret';
-    $('#cSender').value=c.sender||'';$('#cPf').value=c.pfId||'';$('#cTpl').value=c.templateId||'';$('#cTpl2').value=c.tplStudyV2Id||'';$('#cTplE').value=c.tplExamId||'';$('#cAdminName').value=c.adminName||'';$('#cPw').value='';
+    $('#cSender').value=c.sender||'';$('#cPf').value=c.pfId||'';$('#cTpl').value=c.templateId||'';$('#cTpl2').value=c.tplStudyV2Id||'';$('#cTplE').value=c.tplExamId||'';$('#cTplS').value=c.tplSelfId||'';$('#cAdminName').value=c.adminName||'';$('#cPw').value='';
     const use={};use[c.tpl.study]='학습관리 기록에 사용 중';use[c.tpl.exam]=c.tpl.exam===c.tpl.study?'학습관리·시험대비 기록에 사용 중':'시험대비 기록에 사용 중';
-    $('#setTpls').innerHTML=Object.entries(T.TPL).map(([k,t],i)=>`<div style="display:grid;gap:6px;margin-top:6px"><p class="small"><b>${'①②③'[i]} ${esc(t.label)}</b>${use[k]?' — <b style="color:var(--ok)">'+use[k]+'</b>':' — 아직 사용 안 함'}</p><pre class="tpl">${esc(t.text)}</pre><button type="button" class="btn" data-cp="${k}">이 문구 복사 (솔라피 등록용)</button></div>`).join('');
+    $('#setTpls').innerHTML=Object.entries(T.TPL).map(([k,t],i)=>`<div style="display:grid;gap:6px;margin-top:6px"><p class="small"><b>${'①②③④'[i]} ${esc(t.label)}</b>${k==='self_v1'?(c.tplSelfId?' — <b style="color:var(--ok)">자습 안내에 사용 중</b>':' — 아직 사용 안 함'):use[k]?' — <b style="color:var(--ok)">'+use[k]+'</b>':' — 아직 사용 안 함'}</p><pre class="tpl">${esc(t.text)}</pre><button type="button" class="btn" data-cp="${k}">이 문구 복사 (솔라피 등록용)</button></div>`).join('');
     open('ovSet');
   }catch(e){fail(e)}
 }
 $('#setBtn').addEventListener('click',openSettings);
 $('#setF').addEventListener('submit',async e=>{
   e.preventDefault();
-  const body={key:$('#cKey').value.trim(),secret:$('#cSecret').value.trim(),sender:$('#cSender').value.replace(/\D/g,''),pfId:$('#cPf').value.trim(),templateId:$('#cTpl').value.trim(),tplStudyV2Id:$('#cTpl2').value.trim(),tplExamId:$('#cTplE').value.trim(),adminName:$('#cAdminName').value.trim(),newPassword:$('#cPw').value};
+  const body={key:$('#cKey').value.trim(),secret:$('#cSecret').value.trim(),sender:$('#cSender').value.replace(/\D/g,''),pfId:$('#cPf').value.trim(),templateId:$('#cTpl').value.trim(),tplStudyV2Id:$('#cTpl2').value.trim(),tplExamId:$('#cTplE').value.trim(),tplSelfId:$('#cTplS').value.trim(),adminName:$('#cAdminName').value.trim(),newPassword:$('#cPw').value};
   try{const j=await api('/api/settings',{method:'PUT',body});close('ovSet');toast(j.alimtalk?'저장했습니다. 알림톡이 켜져 있습니다.':'저장했습니다. 알림톡은 아직 꺼져 있습니다.');refresh()}catch(er){fail(er)}
 });
 
@@ -1268,6 +1306,86 @@ $('#sCls').addEventListener('input',()=>renderClsPick(false));
 /* 학생 정보: 반(수업명)을 적으면 그 수업 담당 강사를 자동으로 선택 */
 $('#sCls').addEventListener('change',()=>{if(!isAdm())return;const ids=new Set(T.classesOf({cls:$('#sCls').value}).flatMap(n=>(ciOf(n)||{}).teacherIds||[]));
   document.querySelectorAll('#sTeachers [data-tid]').forEach(b=>{if(ids.has(b.dataset.tid))b.setAttribute('aria-pressed','true')})});
+
+/* ---------- 자습 관리 (시험대비) ---------- */
+let sfRecs=[],sfBusy=false;
+const SFK=Object.keys(T.SELF);
+const hmS=t=>{const d=new Date(t);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
+function selfRecCard(r,withName){
+  const st=students.find(s=>s.id===r.studentId),nm=st?st.name:(r.studentName||'');
+  const tl=(r.checks||[]).filter(c=>T.SELF[c.s]).map(c=>`<span>${hmS(c.at)} ${T.SELF[c.s].emoji} ${esc(T.SELF[c.s].label)}</span>`).join('');
+  return `<article class="rec"><div class="rh">${withName?`<button class="lnk" data-act="stu" data-id="${esc(r.studentId)}">${esc(nm)}</button>`:''}<b>${esc(fmtD(r.date))}</b><span class="tag">자습</span><span class="badge${r.sent?' ok':''}">${r.sent?'보냄':'미전송'}</span></div>
+  ${tl?`<div class="sf-tl">${tl}</div>`:''}${r.cmt?`<p class="body">${esc(r.cmt)}</p>`:''}
+  <div class="ra"><button class="btn kk" data-act="msg" data-id="${esc(r.id)}">${isAsst()?'문구 미리보기':r.sent?'카톡 문구':'카톡 보내기'}</button></div></article>`;
+}
+/* 한 사람(이름·학교·번호)당 한 줄 — 고2부터 과목별 시험대비 항목이 여러 개여도 하나로 */
+function selfPeople(){
+  const m=new Map();
+  for(const s of allStudents.filter(x=>x.roster==='exam'&&isActive(x))){const k=s.name+'|'+(s.school||'')+'|'+String(s.phone||'').replace(/\D/g,'');
+    const cur=m.get(k);if(!cur||(!cur.selfTimes&&s.selfTimes)||(!cur.selfWalkIn&&s.selfWalkIn))m.set(k,{...s,ids:[...(cur?cur.ids:[]),s.id]});else cur.ids.push(s.id)}
+  return [...m.values()];
+}
+async function loadSelf(){if(mode!=='exam')return;try{const j=await api('/api/self?date='+today());sfRecs=j.records;renderSelf()}catch(e){if(!e.auth)$('#sfList').innerHTML='<p class="empty">자습 기록을 불러오지 못했습니다.</p>'}}
+function renderSelf(){
+  if(location.hash!=='#self')return;
+  const now=new Date(),td=today();$('#sfNow').textContent=`${fmtD(td)} ${hmS(now)}`;
+  $('#sfTimesBtn').hidden=!isAdm();
+  const ppl=selfPeople(),recOf=p=>sfRecs.filter(r=>p.ids.includes(r.studentId)),lastRec=p=>recOf(p).slice(-1)[0];
+  const nowL=[],walk=[],done=[];
+  for(const p of ppl){const slot=T.selfSlotNow(p.selfTimes,now);const r=recOf(p);
+    if(slot)nowL.push({p,slot});else if(p.selfWalkIn===td)walk.push({p});else if(r.length)done.push({p})}
+  const byNm=(a,b)=>a.p.name.localeCompare(b.p.name,'ko');
+  const card=({p,slot})=>{const rs=recOf(p),r=rs.find(x=>!x.sent)||null,all=rs.flatMap(x=>x.checks||[]).sort((a,b)=>a.at-b.at),ch=all,last=all[all.length-1],mine=(r&&r.checks)||[];
+    const slots=T.selfSlotToday(p.selfTimes,now).map(x=>x.start+'~'+x.end).join(', ');
+    const sent=rs.some(x=>x.sent)&&!r;
+    return `<div class="sf-card${sent?' done':''}" data-sid="${esc(r?r.studentId:p.ids[0])}">
+      <div class="sf-h"><b>${esc(p.name)}</b><small>${esc([p.school,p.grade].filter(Boolean).join(' · '))}</small><small>${slot?'자습 '+slot.start+'~'+slot.end:slots?'오늘 자습 '+slots:'추가로 온 학생'}</small>${sent?'<span class="badge ok">보냄</span>':''}</div>
+      ${ch.length?`<div class="sf-tl">${ch.filter(c=>T.SELF[c.s]).map(c=>`<span>${hmS(c.at)} ${T.SELF[c.s].emoji}</span>`).join('')}</div>`:''}
+      ${last&&T.SELF[last.s]?`<p class="sf-msg">${esc(hmS(last.at)+' '+T.SELF[last.s].msg)}</p>`:''}
+      <div class="sf-btns">${SFK.map(k=>`<button type="button" data-sf="${k}" class="${last&&last.s===k?'last':''}"><span>${T.SELF[k].emoji}</span>${esc(T.SELF[k].label)}</button>`).join('')}</div>
+      <div class="sf-foot"><input data-sfnote placeholder="기타 특이사항 (필요할 때만)" value="${esc((r&&r.cmt)||'')}">
+      ${mine.length?'<button class="btn" data-sfundo>되돌리기</button>':''}
+      ${p.selfWalkIn===td&&!slot?'<button class="btn ghost" data-sfwalkoff>목록에서 빼기</button>':''}
+      ${r&&(mine.length||r.cmt)?`<button class="btn kk" data-sfmsg="${esc(r.id)}">${isAsst()?'문구 미리보기':'카톡 보내기'}</button>`:''}</div></div>`};
+  const sec=(t,l)=>l.length?`<p class="sf-sec">${t} · ${l.length}명</p><div style="display:grid;gap:10px">${l.sort(byNm).map(card).join('')}</div>`:'';
+  const html=sec('지금 자습 시간',nowL)+sec('자습 시간 아닌데 온 학생',walk)+sec('오늘 확인한 학생 (자습 시간 끝남)',done);
+  $('#sfList').innerHTML=html||`<div class="empty"><p>지금 자습 시간인 학생이 없습니다.</p><p>${ppl.some(p=>p.selfTimes)?'자습 시간이 아닌데 온 학생은 위의 ‘+’ 버튼으로 추가하세요.':'시험대비 학생의 자습 시간을 먼저 등록해 주세요(‘자습 시간 등록’ 또는 학생 정보).'}</p></div>`;
+  const n=$('#sfNote');n.hidden=!!cfg.selfReady;n.textContent='자습 안내 알림톡 템플릿이 승인되기 전에는 카톡 전송이 안 되고, 휴대폰 문자로 보내기·문구 복사로 보낼 수 있습니다. (알림톡 설정 ④)';
+  const ready=sfRecs.filter(r=>!r.sent&&((r.checks||[]).length||r.cmt)&&phoneOk((students.find(s=>s.id===r.studentId)||{}).phone));
+  const sa=$('#sfSendAll');sa.hidden=isAsst()||!cfg.alimtalk||!cfg.selfReady||!ready.length;sa.textContent=`오늘 자습 안내 모두 보내기 (${ready.length}건)`;
+}
+const sfUp=rec=>{if(!rec)return;const i=sfRecs.findIndex(r=>r.id===rec.id);if(i<0)sfRecs.push(rec);else sfRecs[i]=rec;const pi=pending.findIndex(r=>r.id===rec.id);if(pi<0)pending.push(rec);else pending[pi]=rec;renderPending()};
+$('#sfList').addEventListener('click',async e=>{
+  const c=e.target.closest('.sf-card');if(!c||sfBusy)return;const sid=c.dataset.sid;
+  const b=e.target.closest('[data-sf]');
+  try{
+    if(b){sfBusy=true;b.disabled=true;const rec=await api('/api/self/check',{method:'POST',body:{studentId:sid,status:b.dataset.sf}});sfUp(rec);renderSelf();toast(T.SELF[b.dataset.sf].emoji+' 기록했어요')}
+    else if(e.target.closest('[data-sfundo]')){sfBusy=true;const j=await api('/api/self/undo',{method:'POST',body:{studentId:sid}});if(j&&j.deleted){sfRecs=sfRecs.filter(r=>r.id!==j.deleted);pending=pending.filter(r=>r.id!==j.deleted);renderPending()}else sfUp(j);renderSelf()}
+    else if(e.target.closest('[data-sfwalkoff]')){sfBusy=true;await api('/api/self/walkin',{method:'POST',body:{studentId:sid,on:false}});await refresh();renderSelf()}
+    else{const m=e.target.closest('[data-sfmsg]');if(m){const r=sfRecs.find(x=>x.id===m.dataset.sfmsg);if(r)openMsg(r)}}
+  }catch(er){fail(er)}finally{sfBusy=false}
+});
+$('#sfList').addEventListener('change',async e=>{const i=e.target.closest('[data-sfnote]');if(!i)return;const sid=e.target.closest('.sf-card').dataset.sid;
+  try{const rec=await api('/api/self/note',{method:'POST',body:{studentId:sid,note:i.value.trim()}});if(rec){sfUp(rec);renderSelf();toast('특이사항을 저장했습니다.')}}catch(er){fail(er)}});
+$('#sfAddBtn').addEventListener('click',()=>{const a=$('#sfAdd');a.hidden=!a.hidden;if(!a.hidden){$('#sfQ').value='';renderSfAdd();$('#sfQ').focus()}});
+function renderSfAdd(){const qv=$('#sfQ').value.trim(),td=today(),now=new Date();
+  const l=selfPeople().filter(p=>!T.selfSlotNow(p.selfTimes,now)&&p.selfWalkIn!==td&&(!qv||p.name.includes(qv)||(p.school||'').includes(qv))).sort((a,b)=>a.name.localeCompare(b.name,'ko')).slice(0,30);
+  $('#sfAddList').innerHTML=l.length?l.map(p=>`<button class="item" data-sfadd="${esc(p.ids[0])}"><span class="av">${esc(p.name[0]||'?')}</span><span class="it"><b>${esc(p.name)}</b><small>${esc([p.school,p.grade].filter(Boolean).join(' · ')||' ')}</small></span><span class="meta">추가</span></button>`).join(''):'<p class="empty">추가할 학생이 없습니다.</p>'}
+$('#sfQ').addEventListener('input',renderSfAdd);
+$('#sfAddList').addEventListener('click',async e=>{const b=e.target.closest('[data-sfadd]');if(!b)return;
+  try{await api('/api/self/walkin',{method:'POST',body:{studentId:b.dataset.sfadd,on:true}});$('#sfAdd').hidden=true;await refresh();renderSelf();toast('오늘 자습 목록에 넣었습니다.')}catch(er){fail(er)}});
+$('#sfSendAll').addEventListener('click',()=>{const ids=sfRecs.filter(r=>!r.sent&&((r.checks||[]).length||r.cmt)&&phoneOk((students.find(s=>s.id===r.studentId)||{}).phone)).map(r=>r.id);if(!ids.length)return;
+  confirmDlg(`자습 안내 ${ids.length}건을 보낼까요?`,'오늘 자습 모습이 학부모님께 알림톡으로 갑니다.','보내기',async()=>{const b=$('#sfSendAll');b.disabled=true;b.textContent='보내는 중…';
+    try{const r=await api('/api/send-batch',{method:'POST',body:{ids}});toast(`보냄 ${r.ok}건${r.failed?` · 실패 ${r.failed}건`:''}`)}catch(er){fail(er)}finally{b.disabled=false;await refresh();loadSelf()}},false)});
+/* 자습 시간 일괄 등록 */
+const parseSfT=t=>t.split(/\r?\n/).map(l=>l.trim()).filter(Boolean).map(l=>l.split('\t').map(x=>x.trim())).filter(c=>c[0]&&c[0]!=='이름').map(c=>c.length>=3?{name:c[0],school:c[1],times:c[2]}:{name:c[0],school:'',times:c[1]||''});
+$('#sfTimesBtn').addEventListener('click',()=>{$('#sfTT').value='';$('#sfTInfo').textContent='';open('ovSfT')});
+$('#sfTT').addEventListener('input',()=>{const l=parseSfT($('#sfTT').value);$('#sfTInfo').textContent=l.length?`${l.length}명 인식`+(l.some(x=>x.times&&!T.parseSelfTimes(x.times).length)?' · 형식이 이상한 줄이 있습니다':''):''});
+$('#sfTGo').addEventListener('click',async()=>{const rows=parseSfT($('#sfTT').value);if(!rows.length)return toast('붙여넣은 내용이 없습니다.');
+  try{const j=await api('/api/self/times',{method:'POST',body:{rows}});$('#sfTInfo').textContent=`${j.updated}명 저장.`+(j.notFound.length?` 시험대비 명단에 없는 이름: ${j.notFound.join(', ')}.`:'')+(j.bad.length?` 시간 형식 확인 필요: ${j.bad.join(', ')}.`:'');await refresh();renderSelf();if(!j.notFound.length&&!j.bad.length){close('ovSfT');toast(`${j.updated}명 자습 시간을 저장했습니다.`)}}catch(er){fail(er)}});
+addEventListener('hashchange',()=>{if(location.hash==='#self')loadSelf()});
+if(location.hash==='#self')loadSelf();
+setInterval(()=>{if(location.hash==='#self'&&document.visibilityState==='visible'&&!document.activeElement.matches('[data-sfnote],#sfQ'))renderSelf()},60000);
 
 /* first-time setup */
 $('#setupF').addEventListener('submit',async e=>{
