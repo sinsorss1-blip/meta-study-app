@@ -631,7 +631,7 @@ pre.tpl{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:1
 
 <div class="toast" id="toast" role="status" hidden></div>
 
-<script src="/template.js?v=16"></script>
+<script src="/template.js?v=17"></script>
 <script src="/makeup.js?v=3"></script>
 <script>
 {
@@ -1375,7 +1375,7 @@ $('#sfQ').addEventListener('input',renderSfAdd);
 $('#sfAddList').addEventListener('click',async e=>{const b=e.target.closest('[data-sfadd]');if(!b)return;
   try{await api('/api/self/walkin',{method:'POST',body:{studentId:b.dataset.sfadd,on:true}});$('#sfAdd').hidden=true;await refresh();renderSelf();toast('오늘 자습 목록에 넣었습니다.')}catch(er){fail(er)}});
 $('#sfSendAll').addEventListener('click',()=>{const ids=sfRecs.filter(r=>!r.sent&&((r.checks||[]).length||r.cmt)&&phoneOk((students.find(s=>s.id===r.studentId)||{}).phone)).map(r=>r.id);if(!ids.length)return;
-  confirmDlg(`자습 안내 ${ids.length}건을 보낼까요?`,'오늘 자습 모습이 학부모님께 알림톡으로 갑니다.','보내기',async()=>{const b=$('#sfSendAll');b.disabled=true;b.textContent='보내는 중…';
+  confirmDlg(`자습 안내 ${ids.length}건을 보낼까요?`,'오늘 자습 태도가 학부모님께 알림톡으로 갑니다.','보내기',async()=>{const b=$('#sfSendAll');b.disabled=true;b.textContent='보내는 중…';
     try{const r=await api('/api/send-batch',{method:'POST',body:{ids}});toast(`보냄 ${r.ok}건${r.failed?` · 실패 ${r.failed}건`:''}`)}catch(er){fail(er)}finally{b.disabled=false;await refresh();loadSelf()}},false)});
 /* 자습 시간 일괄 등록 */
 const parseSfT=t=>t.split(/\r?\n/).map(l=>l.trim()).filter(Boolean).map(l=>l.split('\t').map(x=>x.trim())).filter(c=>c[0]&&c[0]!=='이름').map(c=>c.length>=3?{name:c[0],school:c[1],times:c[2]}:{name:c[0],school:'',times:c[1]||''});
