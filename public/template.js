@@ -35,6 +35,27 @@
     return [what, when].filter(Boolean).join(' · ');
   }
   const name = (r, s) => (s && s.name) || r.studentName || '';
+  /* 여러 줄이면 '- ' 목록, 한 줄이면 그대로, 없으면 '-' */
+  const listText = l => { l = l.filter(Boolean); return !l.length ? '-' : l.length === 1 ? l[0] : '\n' + l.map(x => '- ' + x).join('\n'); };
+  /* 오늘 한 일: 적은 것만 모아서 (출결 이상 → 진도·학습 내용 → 테스트 → 교재 진행 → 지난 과제) */
+  function todayDone(r) {
+    const l = [];
+    if (r.att && r.att !== '출석') l.push(r.att);
+    if (r.mode === 'exam') {
+      l.push([r.examSubject && `[${T(r.examSubject)}]`, T(r.body)].filter(Boolean).join(' ') || '');
+      if (!T(r.body)) l.pop();
+    } else {
+      const unit = [r.subj, T(r.unit)].filter(Boolean).join(' ');
+      if (unit) l.push(unit + ' 진도');
+      if (T(r.body)) l.push(T(r.body));
+    }
+    if (scoreText(r)) l.push(scoreText(r));
+    for (const b of booksOf(r)) l.push(`${b.name ? T(b.name) + ' ' : '교재 '}${b.pct}% 진행`);
+    if (r.mode !== 'exam' && hwText(r)) l.push(r.hwRate === 'none' ? '지난 과제 없음' : `지난 과제 ${hwText(r)} 해 옴`);
+    return listText(l);
+  }
+  const MOOD = { '매우 좋음': '😊 수업 내내 집중하고 적극적으로 참여했어요!', '좋음': '🙂 차분하게 수업에 잘 참여했어요.', '보통': '😐 무난하게 수업을 들었어요.', '노력 필요': '💪 집중이 조금 아쉬웠어요. 다음 시간에 더 챙길게요.' };
+  const moodText = r => MOOD[r.mood] || T(r.mood);
   /* 시험대비 교재: 여러 권 [{name, pct}] (예전 기록은 examBook/progress 한 권) */
   function booksOf(r) {
     if (Array.isArray(r.books)) return r.books.filter(b => b && has(b.pct));
@@ -71,37 +92,31 @@
           '학부모': '학부모님', '이름': name(r, s), '날짜': fmtDate(r.date),
           '출결': r.att || '-',
           '진도': [r.mode === 'exam' ? '시험대비' : r.subj, r.unit].filter(Boolean).join(' / ') || '-',
-          '학습내용': [r.mode === 'exam' && booksText(r) && `시험대비 교재 진행: ${booksText(r)}`, T(r.body), r.mode === 'exam' && selfAttitude(r) && `자습 태도: ${selfAttitude(r)}`].filter(Boolean).join('\n') || '-',
+          '학습내용': [r.mode === 'exam' && booksText(r) && `시험대비 교재 진행: ${booksText(r)}`, T(r.body), r.mode === 'exam' && selfAttitude(r) && `학습 태도: ${selfAttitude(r)}`].filter(Boolean).join('\n') || '-',
           '테스트': scoreText(r) || '-', '과제': hw || '-', '태도': r.mood || '-', '코멘트': T(r.cmt) || '-'
         };
       }
     },
     study_v2: {
-      label: '학습 안내 v2 (담당 선생님·과제율·다음 과제)',
+      label: '학습 안내 v2 (오늘 한 일·학습 태도)',
       text: [
         '안녕하세요, 학부모님. 메타과학학원입니다.',
         '#{이름} 학생의 #{날짜} 수업 내용을 안내드립니다.',
         '',
         '■ 담당 선생님: #{담당}',
-        '■ 출결: #{출결}',
-        '■ 과목/진도: #{진도}',
-        '■ 학습 내용: #{학습내용}',
-        '■ 확인 테스트: #{테스트}',
-        '■ 과제 수행률: #{과제율}',
+        '■ 오늘 한 일: #{오늘}',
+        '■ 학습 태도: #{학습태도}',
         '■ 다음 과제: #{다음과제}',
-        '■ 수업 태도: #{태도}',
-        '■ 선생님 코멘트: #{코멘트}',
+        '■ 선생님 한마디: #{코멘트}',
         '',
         '본 메시지는 메타과학학원에 등록된 학생의 학부모님께 발송되는 학습 안내입니다.'
       ].join('\n'),
-      fit: ['학습내용', '코멘트', '다음과제'],
+      fit: ['오늘', '코멘트', '다음과제'],
       build(r, s) {
         return {
-          '이름': name(r, s), '날짜': fmtDate(r.date), '담당': T(r.lead) || T(s.lead) || '-', '출결': r.att || '-',
-          '진도': [r.mode === 'exam' ? T(r.examSubject) : r.subj, r.unit].filter(Boolean).join(' / ') || '-',
-          '학습내용': T(r.body) || '-', '테스트': scoreText(r) || '-',
-          '과제율': hwText(r) || '-', '다음과제': T(r.next) || '-',
-          '태도': r.mood || '-', '코멘트': T(r.cmt) || '-'
+          '이름': name(r, s), '날짜': fmtDate(r.date), '담당': T(r.lead) || T(s.lead) || '-',
+          '오늘': todayDone(r), '학습태도': moodText(r) || '-',
+          '다음과제': T(r.next) || '-', '코멘트': T(r.cmt) || '-'
         };
       }
     },
@@ -112,25 +127,23 @@
         '#{이름} 학생의 #{날짜} 시험대비 현황을 안내드립니다.',
         '',
         '■ 담당 선생님: #{담당}',
-        '■ 출결: #{출결}',
-        '■ 오늘 학습: #{학습내용}',
-        '■ 테스트: #{테스트}',
-        '■ 시험대비 교재 진행률: #{교재진행}',
-        '■ 자습 태도: #{자습태도}',
+        '■ 오늘 한 일: #{오늘}',
+        '■ 학습 태도: #{학습태도}',
         '■ 다음 과제: #{다음과제}',
-        '■ 코멘트: #{코멘트}',
+        '■ 선생님 한마디: #{코멘트}',
         '',
         '본 메시지는 메타과학학원에 등록된 학생의 학부모님께 발송되는 시험대비 안내입니다.'
       ].join('\n'),
-      fit: ['학습내용', '코멘트', '자습태도', '다음과제'],
+      fit: ['오늘', '코멘트', '학습태도', '다음과제'],
       build(r, s) {
         return {
-          '자습태도': selfAttitude(r, true) || '-',
-          '이름': name(r, s), '날짜': fmtDate(r.date), '담당': T(r.lead) || T(s.lead) || '-', '출결': r.att || '-', '학습내용': [r.examSubject && `[${T(r.examSubject)}]`, T(r.body)].filter(Boolean).join(' ') || '-', '테스트': scoreText(r) || '-',
-          '교재진행': booksText(r, true) || '-', '다음과제': T(r.next) || '-', '코멘트': T(r.cmt) || '-'
+          '이름': name(r, s), '날짜': fmtDate(r.date), '담당': T(r.lead) || T(s.lead) || '-',
+          '오늘': todayDone(r), '학습태도': selfAttitude(r, true) || '-',
+          '다음과제': T(r.next) || '-', '코멘트': T(r.cmt) || '-'
         };
       }
     }
+
   };
 
   /* 자습 관리: 클릭 한 번 = 확인 한 번 */

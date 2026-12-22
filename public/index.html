@@ -444,11 +444,11 @@ pre.tpl{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:1
     <div class="row2" style="align-items:end"><label>날짜<input type="date" id="rDate" required></label><div class="small" id="rWho" style="padding-bottom:6px">기록 <b id="rTeacher" style="color:var(--ink)"></b><br>원장만 볼 수 있음</div></div>
     <fieldset><legend>출결</legend><div class="seg" data-f="att"></div></fieldset>
     <fieldset id="subjF"><legend>과목</legend><div class="seg" data-f="subj"></div></fieldset>
-    <fieldset id="selfF"><legend>자습 태도 (보강 시간)</legend>
+    <fieldset id="selfF"><legend>학습 태도</legend>
       <div class="sf-btns" id="rSelfBtns"></div>
       <div class="sf-tl" id="rSelfTl" style="margin-top:8px"></div>
       <input id="rSelfNote" placeholder="자습 특이사항 (필요할 때만)" style="margin-top:8px">
-      <p class="small" style="margin-top:6px">누를 때마다 시각과 함께 쌓이고, 자습 탭에서 누른 것도 여기로 모입니다. 칩을 누르면 지웁니다.</p>
+      <p class="small" style="margin-top:6px">누를 때마다 시각과 함께 쌓이고, 자습 탭에서 누른 것도 여기로 모입니다(메시지의 ‘학습 태도’). 칩을 누르면 지웁니다.</p>
     </fieldset>
     <fieldset id="examF"><legend>시험대비 교재 진행률 (권마다)</legend>
       <div id="bookRows" style="display:grid;gap:8px"></div>
@@ -460,7 +460,7 @@ pre.tpl{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:1
     <fieldset><legend id="testL">확인 테스트</legend><div class="row3"><input id="rTest" placeholder="테스트 이름 (선택)"><input id="rScore" type="number" inputmode="decimal" step="any" placeholder="점수"><input id="rMax" type="number" inputmode="decimal" step="any" placeholder="만점"></div></fieldset>
     <fieldset id="hwF"><legend>지난 과제 수행률</legend><div class="seg" data-f="hwRate"></div><p class="small" id="hwOld" hidden></p></fieldset>
     <label>다음 과제<textarea id="rNext" rows="2" placeholder="예: 완자 p.42~47, 오답노트"></textarea></label>
-    <fieldset id="moodF"><legend>수업 태도</legend><div class="seg" data-f="mood"></div></fieldset>
+    <fieldset id="moodF"><legend>학습 태도</legend><div class="seg" data-f="mood"></div></fieldset>
     <label>선생님 코멘트<textarea id="rCmt" rows="3" placeholder="학부모님께 전할 말"></textarea></label>
     <div class="foot"><button type="submit" class="btn pri big" id="recSave">저장하고 카톡 문구 보기</button></div>
   </form>
@@ -625,7 +625,7 @@ pre.tpl{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:1
 
 <div class="toast" id="toast" role="status" hidden></div>
 
-<script src="/template.js?v=19"></script>
+<script src="/template.js?v=20"></script>
 <script src="/makeup.js?v=4"></script>
 <script>
 {
@@ -1361,7 +1361,7 @@ function renderSelf(){
   const html=sec('지금 보강(자습) 시간',nowL)+sec('보강 시간 아닌데 온 학생',walk)+sec('오늘 확인한 학생 (보강 시간 끝남)',done)
     +(skipped.length?`<p class="sf-sec">오늘 자습에서 뺀 학생 · ${skipped.length}명</p><div class="sf-tl">${skipped.sort((a,b)=>a.name.localeCompare(b.name,'ko')).map(p=>`<span>${esc(p.name)} <button class="lnk" data-sfunskip="${esc(p.ids.join(','))}">다시 넣기</button></span>`).join('')}</div>`:'');
   $('#sfList').innerHTML=html||`<div class="empty"><p>지금 자습 시간인 학생이 없습니다.</p><p>${sfSlots.length?'보강 시간이 아닌데 온 학생은 위의 ‘+’ 버튼으로 추가하세요.':'오늘 잡힌 시험대비 보강이 없습니다. 보강 탭(시험대비)에 일정을 넣으면 그 시간에 여기 나옵니다.'}</p></div>`;
-  const n=$('#sfNote');n.hidden=false;n.textContent='여기서 누른 자습 태도는 그날 시험대비 기록에 함께 저장되고, 시험대비 안내 한 통으로 나갑니다. 오늘 학습·교재 진행률은 학생을 눌러 같은 기록에 이어서 쓰면 됩니다.';
+  const n=$('#sfNote');n.hidden=false;n.textContent='여기서 누른 학습 태도는 그날 시험대비 기록에 함께 저장되고, 시험대비 안내 한 통으로 나갑니다. 오늘 학습·교재 진행률은 학생을 눌러 같은 기록에 이어서 쓰면 됩니다.';
   const ready=sfRecs.filter(r=>!r.sent&&((r.checks||[]).length||r.selfNote)&&phoneOk((students.find(s=>s.id===r.studentId)||{}).phone));
   const sa=$('#sfSendAll');sa.hidden=isAsst()||!cfg.alimtalk||!ready.length;sa.textContent=`오늘 시험대비 기록 모두 보내기 (${ready.length}건)`;
 }
@@ -1393,7 +1393,7 @@ $('#sfQ').addEventListener('input',renderSfAdd);
 $('#sfAddList').addEventListener('click',async e=>{const b=e.target.closest('[data-sfadd]');if(!b)return;
   try{await api('/api/self/skip',{method:'POST',body:{studentId:b.dataset.sfadd,on:false}}).catch(()=>{});await api('/api/self/walkin',{method:'POST',body:{studentId:b.dataset.sfadd,on:true}});$('#sfAdd').hidden=true;await refresh();renderSelf();toast('오늘 자습 목록에 넣었습니다.')}catch(er){fail(er)}});
 $('#sfSendAll').addEventListener('click',()=>{const ids=sfRecs.filter(r=>!r.sent&&((r.checks||[]).length||r.selfNote)&&phoneOk((students.find(s=>s.id===r.studentId)||{}).phone)).map(r=>r.id);if(!ids.length)return;
-  confirmDlg(`시험대비 기록 ${ids.length}건을 보낼까요?`,'오늘 학습·자습 태도가 한 메시지로 학부모님께 갑니다. 오늘 학습 등 나머지를 아직 안 썼다면 학생별로 먼저 채워 주세요.','보내기',async()=>{const b=$('#sfSendAll');b.disabled=true;b.textContent='보내는 중…';
+  confirmDlg(`시험대비 기록 ${ids.length}건을 보낼까요?`,'오늘 한 일·학습 태도가 한 메시지로 학부모님께 갑니다. 오늘 학습 등 나머지를 아직 안 썼다면 학생별로 먼저 채워 주세요.','보내기',async()=>{const b=$('#sfSendAll');b.disabled=true;b.textContent='보내는 중…';
     try{const r=await api('/api/send-batch',{method:'POST',body:{ids}});toast(`보냄 ${r.ok}건${r.failed?` · 실패 ${r.failed}건`:''}`)}catch(er){fail(er)}finally{b.disabled=false;await refresh();loadSelf()}},false)});
 addEventListener('hashchange',()=>{if(location.hash==='#self')loadSelf()});
 if(location.hash==='#self')loadSelf();
