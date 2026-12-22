@@ -640,7 +640,7 @@ const fmtTs=t=>{if(!t)return'';const d=new Date(t);return `${d.getMonth()+1}/${d
 const ls={get(k,d){try{return localStorage.getItem(k)??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 const CHO='ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
 const cho=s=>[...s].map(c=>{const k=c.charCodeAt(0)-0xAC00;return k>=0&&k<11172?CHO[Math.floor(k/588)]:c}).join('');
-const SEGS={att:['출석','지각','결석','보강'],subj:['통합과학','물리학','화학','생명과학','지구과학','기타'],csubj:['통합과학','물리학','화학','생명과학','지구과학','기타'],hwRate:['100%','80%','60%','40%','20%','0%','과제 없음'],mood:['매우 좋음','좋음','보통','노력 필요','산만함','자세 불량']};
+const SEGS={att:['출석','지각','결석','보강'],subj:['중1 과학','중2 과학','중3 과학','통합과학','물리학','화학','생명과학','지구과학','기타'],csubj:['중1 과학','중2 과학','중3 과학','통합과학','물리학','화학','생명과학','지구과학','기타'],hwRate:['100%','80%','60%','40%','20%','0%','과제 없음'],mood:['매우 좋음','좋음','보통','노력 필요','산만함','자세 불량']};
 const GRADES=['','초5','초6','중1','중2','중3','고1','고2','고3','졸업','기타'];
 const phoneOk=p=>/^01\d{8,9}$/.test(String(p||'').replace(/\D/g,''));
 
