@@ -165,6 +165,7 @@ function cleanStudent(b) {
   d.examDate = DATE_RE.test(b.examDate) ? b.examDate : '';
   d.selfTimes = str(b.selfTimes, 200); // 자습 시간 (시험대비)
   d.selfWalkIn = DATE_RE.test(b.selfWalkIn) ? b.selfWalkIn : ''; // 자습 시간이 아닌데 온 날
+  d.selfSkip = DATE_RE.test(b.selfSkip) ? b.selfSkip : ''; // 보강 시간에 수업을 받아 자습 목록에서 뺀 날
   d.teacherIds = Array.isArray(b.teacherIds) ? [...new Set(b.teacherIds.map(String))].filter(id => id === ADMIN_ID || TEACHERS.has(id)) : [];
   return d;
 }
@@ -843,12 +844,28 @@ app.delete('/api/records/:id', wrap(async (req, res) => {
 /* 직접 보낸 경우(복사·붙여넣기) 전송 표시 */
 /* ---------- 자습 관리 (시험대비 명단) ---------- */
 const SELF_KEYS = Object.keys(T.SELF);
+/* 자습 시간 = 오늘의 시험대비 보강 시간 (매주 반복·직전보강 포함) */
+async function selfSlotsToday(user) {
+  const td = todayYmd(), dow = MK.dowOf(td), slots = [];
+  const occurs = x => x.repeat ? (x.date <= td && (x.until || x.date) >= td && MK.dowOf(x.date) === dow) : x.date === td;
+  for (const x of await makeupsFor(user, '0000-00-00', false)) {
+    if (x.kind !== 'exam' || !x.time || !occurs(x)) continue;
+    slots.push({ name: x.name, studentId: x.studentId || '', start: x.time, end: MK.endOf(td, x.time, x.dur).time, kind: 'exam' });
+  }
+  const finals = (await q(`select * from makeups where data->>'kind' = 'final' and date=$1 and coalesce(data->>'deleted','') <> 'true'`, [td])).rows.map(mkRow).filter(x => x.time);
+  if (finals.length) {
+    const roster = await examRoster(user);
+    for (const x of finals) for (const n of examNames({ school: x.school, grade: x.grade, subject: x.subject }, roster))
+      slots.push({ name: n, studentId: '', start: x.time, end: MK.endOf(td, x.time, x.dur).time, kind: 'final', school: x.school });
+  }
+  return slots;
+}
 app.get('/api/self', wrap(async (req, res) => {
   const date = DATE_RE.test(req.query.date) ? req.query.date : todayYmd();
   const r = await q(`select * from records where date=$1 and data->>'mode' = 'self' order by created_at`, [date]);
   const out = [];
   for (const row of r.rows) { const x = recRow(row); if (isAdmin(req) || canSee(req, await getStudent(x.studentId))) out.push(x); }
-  res.json({ date, records: out });
+  res.json({ date, records: out, slots: date === todayYmd() ? await selfSlotsToday(req.user) : [] });
 }));
 async function selfRecordFor(req, studentId, create) {
   const stu = await getStudent(String(studentId || ''));
@@ -856,9 +873,9 @@ async function selfRecordFor(req, studentId, create) {
   const date = todayYmd();
   const cur = (await q(`select * from records where student_id=$1 and date=$2 and data->>'mode' = 'self' and not sent order by created_at desc limit 1`, [stu.id, date])).rows[0];
   if (cur || !create) return { stu, rec: cur ? recRow(cur) : null };
-  const slot = T.selfSlotNow(stu.selfTimes) || T.selfSlotToday(stu.selfTimes)[0];
+  const slot = /^\d{2}:\d{2}~\d{2}:\d{2}$/.test(String(req.body && req.body.slot || '')) ? req.body.slot : ''; // 화면이 알려 준 오늘 보강 시간
   const d = { mode: 'self', date, checks: [], cmt: '', studentName: stu.name, sendStatus: null,
-    selfSlot: slot ? `${slot.start}~${slot.end}` : '', walkIn: !slot && stu.selfWalkIn === date,
+    selfSlot: slot, walkIn: !slot,
     teacher: req.user.name, teacherName: req.user.plain || req.user.name, createdBy: req.user.tid || 'admin' };
   d.lead = await leadOf(stu, req.user.tid);
   const ins = await q('insert into records(id,student_id,date,sent,data) values($1,$2,$3,false,$4) returning *', [newId(), stu.id, date, d]);
@@ -886,6 +903,19 @@ app.post('/api/self/note', wrap(async (req, res) => {
   if (err) return res.status(404).json({ error: err });
   if (!rec) return res.json(null);
   res.json(await patchRecord(rec.id, { cmt: note }));
+}));
+app.post('/api/self/skip', wrap(async (req, res) => {
+  const b = req.body || {};
+  const ids = (Array.isArray(b.ids) ? b.ids : [b.studentId]).map(String).slice(0, 20);
+  let last = null;
+  for (const id of ids) {
+    const stu = await getStudent(id);
+    if (!canSee(req, stu) || stu.roster !== 'exam') continue;
+    const r = await q(`update students set data = data || $2::jsonb where id=$1 returning *`, [id, JSON.stringify(b.on === false ? { selfSkip: '' } : { selfSkip: todayYmd(), selfWalkIn: '' })]);
+    last = stuRow(r.rows[0]);
+  }
+  if (!last) return res.status(404).json({ error: '학생을 찾을 수 없습니다.' });
+  res.json(last);
 }));
 app.post('/api/self/walkin', wrap(async (req, res) => {
   const b = req.body || {};
@@ -1103,7 +1133,7 @@ async function cleanMakeup(req, b) {
   const d = {
     kind: ['normal', 'exam'].includes(b.kind) ? b.kind : (p.kind || 'normal'),
     name: str(b.name, 80) || p.name || '', memo: str(b.memo, 500), raw,
-    dur: Math.max(10, Math.min(600, Math.round(num(b.dur) || p.dur || 60))), studentId: ''
+    dur: Math.max(10, Math.min(600, Math.round(num(b.dur) || p.dur || 120))), studentId: ''
   };
   const date = okDate(b.date) ? b.date : (p.date || ''), time = TIME_RE.test(b.time) ? b.time : (p.time || '');
   if (!d.name) return { error: '누구 보강인지 이름을 적어 주세요. (예: 김민수 12/24 저녁 7시 보강)' };

@@ -38,7 +38,7 @@
     const now = nowIn ? new Date(nowIn) : new Date();
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     let s = ' ' + digits(String(text || '').replace(/[\u3000\s]+/g, ' ').replace(/：/g, ':').replace(/[～〜]/g, '~')) + ' ';
-    const out = { date: '', time: '', dur: 60, name: '', kind: '', notes: [], dows: [] };
+    const out = { date: '', time: '', dur: 120, name: '', kind: '', notes: [], dows: [] }; // 보강은 기본 2시간
     const cut = (re, fn) => { const m = re.exec(s); if (!m) return null; if (fn && fn(m) === false) return null; s = s.slice(0, m.index) + ' \u0001 ' + s.slice(m.index + m[0].length); return m; }; // 잘라낸 자리는 표시해 두어 앞뒤 글이 붙어 읽히지 않게
 
     /* 구분 */
@@ -110,7 +110,7 @@
       out.date = ymd(date);
       if (date < today && !hadYear) out.notes.push('이미 지난 날짜입니다.');
     }
-    out.dur = Math.max(10, Math.min(600, out.dur || 60));
+    out.dur = Math.max(10, Math.min(600, out.dur || 120));
 
     /* 남은 글 = 이름(제목) */
     out.name = s.replace(/[()[\]{}\u0001]/g, ' ').split(/\s+/).filter(Boolean)
@@ -134,7 +134,7 @@
   }
   function endOf(date, time, dur) { // → {date, time}
     const p = date.split('-').map(Number), t = time.split(':').map(Number);
-    const e = new Date(p[0], p[1] - 1, p[2], t[0], t[1] + (dur || 60));
+    const e = new Date(p[0], p[1] - 1, p[2], t[0], t[1] + (dur || 120));
     return { date: ymd(e), time: `${pad(e.getHours())}:${pad(e.getMinutes())}` };
   }
   const title = x => `${TAG[x.kind] || TAG.normal} ${x.name || ''}`.trim();

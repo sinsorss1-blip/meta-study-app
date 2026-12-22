@@ -119,7 +119,7 @@ h2{font-size:20px;margin:0;font-weight:800}
 
   <section id="v-self" hidden>
     <div class="vh"><h2>자습 관리</h2><span class="mute" id="sfNow" style="margin:0"></span></div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px"><button class="btn" id="sfAddBtn">+ 자습 시간 아닌데 온 학생</button><button class="btn" id="sfTimesBtn" hidden>자습 시간 등록</button><button class="btn kk" id="sfSendAll" hidden>오늘 자습 안내 모두 보내기</button></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px"><button class="btn" id="sfAddBtn">+ 보강 시간 아닌데 온 학생</button><button class="btn kk" id="sfSendAll" hidden>오늘 자습 안내 모두 보내기</button></div>
     <div id="sfAdd" hidden style="margin:6px 0 10px"><input id="sfQ" type="search" placeholder="시험대비 학생 이름으로 찾기"><div class="list" id="sfAddList" style="margin-top:8px"></div></div>
     <p class="note" id="sfNote" hidden></p>
     <div id="sfList"></div>
@@ -428,7 +428,6 @@ pre.tpl{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:1
     <label>학부모 휴대폰<input id="sPhone" type="tel" inputmode="tel" placeholder="010-0000-0000"></label>
     <fieldset id="sClsPickF" hidden><legend>수강 수업 고르기</legend><input id="sClsQ" type="search" placeholder="과목·요일로 찾기 (예: 물리, 토)" style="margin-bottom:8px"><div class="seg" id="sClsPick" style="max-height:260px;overflow:auto"></div></fieldset>
     <label id="sExamSubjL">시험 과목<input id="sExamSubject" placeholder="예: 통합과학 / 물리학Ⅰ"><span class="small" style="font-weight:400">중학생·고1은 한 과목(예: 통합과학)으로 하나만, 고2부터는 과목마다 이 학생을 따로 추가하세요.</span></label>
-    <label id="sSelfL">자습 시간 (예: 월수금 18:00-22:00, 토 13:00-17:00)<input id="sSelfTimes" placeholder="비워 두면 자습 시간 없음"></label>
     <label id="sExamF">시험대비 교재 (한 줄에 한 권, 기록할 때 자동으로 나옵니다)<textarea id="sExamBooks" rows="3" placeholder="예:&#10;마더텅 물리학Ⅰ&#10;자이스토리 물리학Ⅰ&#10;학교 프린트"></textarea></label>
     <fieldset id="sTeachersF"><legend>담당 강사 (여러 명 가능)</legend><div class="seg" id="sTeachers"></div><p class="small" id="sTeachersNone" hidden>등록된 강사가 없습니다. ‘강사 관리’에서 먼저 등록해 주세요.</p></fieldset>
     <label>메모<textarea id="sMemo" rows="2" placeholder="목표 대학, 약한 단원 등"></textarea></label>
@@ -531,16 +530,6 @@ pre.tpl{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:1
   </div>
 </div></div>
 
-<div class="ov" id="ovSfT" hidden><div class="sh">
-  <div class="shh"><h3>자습 시간 등록</h3><button class="x" data-close aria-label="닫기">×</button></div>
-  <div class="shb">
-    <p class="small">엑셀에서 <b>이름 · 학교 · 자습 시간</b> 순서로 붙여넣으세요(학교는 비워도 됨). 시험대비 명단에서 같은 이름의 학생에 들어갑니다.<br>자습 시간 예: <b>월수금 18:00-22:00</b>, 여러 개면 쉼표로 <b>월수 18:00-21:00, 토 13:00-17:00</b> (평일·주말·매일도 됨). 자습 시간을 비우면 지워집니다.<br>학생 한 명씩은 학생 정보의 ‘자습 시간’ 칸에서 고쳐도 됩니다.</p>
-    <textarea id="sfTT" rows="8" placeholder="김민수	보문고	월수금 18:00-22:00"></textarea>
-    <p class="small" id="sfTInfo"></p>
-    <div class="foot"><button class="btn pri big" id="sfTGo">저장</button></div>
-  </div>
-</div></div>
-
 <div class="ov" id="ovCopy" hidden><div class="sh">
   <div class="shh"><h3>수업 명단에서 가져오기</h3><button class="x" data-close aria-label="닫기">×</button></div>
   <div class="shb">
@@ -631,8 +620,8 @@ pre.tpl{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:1
 
 <div class="toast" id="toast" role="status" hidden></div>
 
-<script src="/template.js?v=17"></script>
-<script src="/makeup.js?v=3"></script>
+<script src="/template.js?v=18"></script>
+<script src="/makeup.js?v=4"></script>
 <script>
 {
 const T=window.MetaTemplate;
@@ -1074,11 +1063,11 @@ $('#sendAll').addEventListener('click',()=>{
 });
 
 /* student form */
-const SF={sName:'name',sSchool:'school',sGrade:'grade',sCls:'cls',sStatus:'status',sPhone:'phone',sMemo:'memo',sExamSubject:'examSubject',sSelfTimes:'selfTimes'};
+const SF={sName:'name',sSchool:'school',sGrade:'grade',sCls:'cls',sStatus:'status',sPhone:'phone',sMemo:'memo',sExamSubject:'examSubject'};
 function openSF(s){
   editStu=s||null;const ex=s?s.roster==='exam':mode==='exam';
   $('#sfTitle').textContent=s?'학생 정보 수정':(ex?'시험대비 명단에 학생 추가':'학습관리 명단에 학생 추가');
-  $('#sExamF').hidden=!ex;$('#sExamSubjL').hidden=!ex;$('#sSelfL').hidden=!ex;$('#sClsL').hidden=ex;
+  $('#sExamF').hidden=!ex;$('#sExamSubjL').hidden=!ex;$('#sClsL').hidden=ex;
   $('#sClsQ').value='';renderClsPick(ex);$('#sExamBooks').value=stuBooks(s).join('\n');
   $('#sTeachersF legend').textContent=ex?'담당 (조교·강사, 여러 명 가능)':'담당 강사 (여러 명 가능)';
   for(const[k,f]of Object.entries(SF))$('#'+k).value=s?(s[f]??(k==='sStatus'?'재원':'')):(k==='sStatus'?'재원':'');
@@ -1094,8 +1083,7 @@ $('#sf').addEventListener('submit',async e=>{
   d.teacherIds=[...document.querySelectorAll('#sTeachers [aria-pressed="true"]')].map(b=>b.dataset.tid);
   d.roster=editStu?(editStu.roster||'study'):mode;
   d.examBooks=$('#sExamBooks').value.split('\n').map(x=>x.trim()).filter(Boolean);
-  d.selfWalkIn=editStu?(editStu.selfWalkIn||''):'';
-  if(d.selfTimes&&!T.parseSelfTimes(d.selfTimes).length)return toast('자습 시간 형식을 확인해 주세요. (예: 월수금 18:00-22:00)');
+  d.selfWalkIn=editStu?(editStu.selfWalkIn||''):'';d.selfSkip=editStu?(editStu.selfSkip||''):'';d.selfTimes=editStu?(editStu.selfTimes||''):'';
   if(!d.name)return toast('이름을 입력해 주세요.');
   if(d.phone&&!phoneOk(d.phone))return toast('학부모 휴대폰 번호를 확인해 주세요. (예: 010-1234-5678)');
   try{if(editStu)await api('/api/students/'+editStu.id,{method:'PUT',body:d});else await api('/api/students',{method:'POST',body:d});
@@ -1308,7 +1296,7 @@ $('#sCls').addEventListener('change',()=>{if(!isAdm())return;const ids=new Set(T
   document.querySelectorAll('#sTeachers [data-tid]').forEach(b=>{if(ids.has(b.dataset.tid))b.setAttribute('aria-pressed','true')})});
 
 /* ---------- 자습 관리 (시험대비) ---------- */
-let sfRecs=[],sfBusy=false;
+let sfRecs=[],sfSlots=[],sfBusy=false;
 const SFK=Object.keys(T.SELF);
 const hmS=t=>{const d=new Date(t);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
 function selfRecCard(r,withName){
@@ -1325,42 +1313,51 @@ function selfPeople(){
     const cur=m.get(k);if(!cur||(!cur.selfTimes&&s.selfTimes)||(!cur.selfWalkIn&&s.selfWalkIn))m.set(k,{...s,ids:[...(cur?cur.ids:[]),s.id]});else cur.ids.push(s.id)}
   return [...m.values()];
 }
-async function loadSelf(){if(mode!=='exam')return;try{const j=await api('/api/self?date='+today());sfRecs=j.records;renderSelf()}catch(e){if(!e.auth)$('#sfList').innerHTML='<p class="empty">자습 기록을 불러오지 못했습니다.</p>'}}
+async function loadSelf(){if(mode!=='exam')return;try{const j=await api('/api/self?date='+today());sfRecs=j.records;sfSlots=j.slots||[];renderSelf()}catch(e){if(!e.auth)$('#sfList').innerHTML='<p class="empty">자습 기록을 불러오지 못했습니다.</p>'}}
 function renderSelf(){
   if(location.hash!=='#self')return;
   const now=new Date(),td=today();$('#sfNow').textContent=`${fmtD(td)} ${hmS(now)}`;
-  $('#sfTimesBtn').hidden=!isAdm();
   const ppl=selfPeople(),recOf=p=>sfRecs.filter(r=>p.ids.includes(r.studentId)),lastRec=p=>recOf(p).slice(-1)[0];
   const nowL=[],walk=[],done=[];
-  for(const p of ppl){const slot=T.selfSlotNow(p.selfTimes,now);const r=recOf(p);
+  const toMin=t=>{const[h,m]=t.split(':').map(Number);return h*60+m};
+  const slotsOf=p=>sfSlots.filter(x=>x.studentId?p.ids.includes(x.studentId):x.name===p.name&&(!x.school||!p.school||x.school===p.school)).sort((a,b)=>a.start.localeCompare(b.start));
+  const nm=now.getHours()*60+now.getMinutes(),skipped=[];
+  for(const p of ppl){const sl=slotsOf(p),slot=sl.find(x=>nm>=toMin(x.start)-10&&nm<=toMin(x.end))||null;const r=recOf(p);
+    if(p.selfSkip===td){skipped.push(p);continue}
     if(slot)nowL.push({p,slot});else if(p.selfWalkIn===td)walk.push({p});else if(r.length)done.push({p})}
   const byNm=(a,b)=>a.p.name.localeCompare(b.p.name,'ko');
   const card=({p,slot})=>{const rs=recOf(p),r=rs.find(x=>!x.sent)||null,all=rs.flatMap(x=>x.checks||[]).sort((a,b)=>a.at-b.at),ch=all,last=all[all.length-1],mine=(r&&r.checks)||[];
-    const slots=T.selfSlotToday(p.selfTimes,now).map(x=>x.start+'~'+x.end).join(', ');
+    const slots=slotsOf(p).map(x=>x.start+'~'+x.end).join(', ');
     const sent=rs.some(x=>x.sent)&&!r;
-    return `<div class="sf-card${sent?' done':''}" data-sid="${esc(r?r.studentId:p.ids[0])}">
-      <div class="sf-h"><b>${esc(p.name)}</b><small>${esc([p.school,p.grade].filter(Boolean).join(' · '))}</small><small>${slot?'자습 '+slot.start+'~'+slot.end:slots?'오늘 자습 '+slots:'추가로 온 학생'}</small>${sent?'<span class="badge ok">보냄</span>':''}</div>
+    return `<div class="sf-card${sent?' done':''}" data-sid="${esc(r?r.studentId:p.ids[0])}" data-slot="${slot?esc(slot.start+'~'+slot.end):''}">
+      <div class="sf-h"><b>${esc(p.name)}</b><small>${esc([p.school,p.grade].filter(Boolean).join(' · '))}</small><small>${slot?(slot.kind==='final'?'직전보강 ':'보강 ')+slot.start+'~'+slot.end:slots?'오늘 보강 '+slots:'추가로 온 학생'}</small>${sent?'<span class="badge ok">보냄</span>':''}</div>
       ${ch.length?`<div class="sf-tl">${ch.filter(c=>T.SELF[c.s]).map(c=>`<span>${hmS(c.at)} ${T.SELF[c.s].emoji}</span>`).join('')}</div>`:''}
       ${last&&T.SELF[last.s]?`<p class="sf-msg">${esc(hmS(last.at)+' '+T.SELF[last.s].msg)}</p>`:''}
       <div class="sf-btns">${SFK.map(k=>`<button type="button" data-sf="${k}" class="${last&&last.s===k?'last':''}"><span>${T.SELF[k].emoji}</span>${esc(T.SELF[k].label)}</button>`).join('')}</div>
       <div class="sf-foot"><input data-sfnote placeholder="기타 특이사항 (필요할 때만)" value="${esc((r&&r.cmt)||'')}">
       ${mine.length?'<button class="btn" data-sfundo>되돌리기</button>':''}
-      ${p.selfWalkIn===td&&!slot?'<button class="btn ghost" data-sfwalkoff>목록에서 빼기</button>':''}
+      ${p.selfWalkIn===td&&!slot?'<button class="btn ghost" data-sfwalkoff>목록에서 빼기</button>':`<button class="btn ghost" data-sfskip="${esc(p.ids.join(','))}" title="보강 시간에 수업을 받았으면 오늘 자습 목록에서 뺍니다">오늘 자습 아님</button>`}
       ${r&&(mine.length||r.cmt)?`<button class="btn kk" data-sfmsg="${esc(r.id)}">${isAsst()?'문구 미리보기':'카톡 보내기'}</button>`:''}</div></div>`};
   const sec=(t,l)=>l.length?`<p class="sf-sec">${t} · ${l.length}명</p><div style="display:grid;gap:10px">${l.sort(byNm).map(card).join('')}</div>`:'';
-  const html=sec('지금 자습 시간',nowL)+sec('자습 시간 아닌데 온 학생',walk)+sec('오늘 확인한 학생 (자습 시간 끝남)',done);
-  $('#sfList').innerHTML=html||`<div class="empty"><p>지금 자습 시간인 학생이 없습니다.</p><p>${ppl.some(p=>p.selfTimes)?'자습 시간이 아닌데 온 학생은 위의 ‘+’ 버튼으로 추가하세요.':'시험대비 학생의 자습 시간을 먼저 등록해 주세요(‘자습 시간 등록’ 또는 학생 정보).'}</p></div>`;
+  const html=sec('지금 보강(자습) 시간',nowL)+sec('보강 시간 아닌데 온 학생',walk)+sec('오늘 확인한 학생 (보강 시간 끝남)',done)
+    +(skipped.length?`<p class="sf-sec">오늘 자습에서 뺀 학생 · ${skipped.length}명</p><div class="sf-tl">${skipped.sort((a,b)=>a.name.localeCompare(b.name,'ko')).map(p=>`<span>${esc(p.name)} <button class="lnk" data-sfunskip="${esc(p.ids.join(','))}">다시 넣기</button></span>`).join('')}</div>`:'');
+  $('#sfList').innerHTML=html||`<div class="empty"><p>지금 자습 시간인 학생이 없습니다.</p><p>${sfSlots.length?'보강 시간이 아닌데 온 학생은 위의 ‘+’ 버튼으로 추가하세요.':'오늘 잡힌 시험대비 보강이 없습니다. 보강 탭(시험대비)에 일정을 넣으면 그 시간에 여기 나옵니다.'}</p></div>`;
   const n=$('#sfNote');n.hidden=!!cfg.selfReady;n.textContent='자습 안내 알림톡 템플릿이 승인되기 전에는 카톡 전송이 안 되고, 휴대폰 문자로 보내기·문구 복사로 보낼 수 있습니다. (알림톡 설정 ④)';
   const ready=sfRecs.filter(r=>!r.sent&&((r.checks||[]).length||r.cmt)&&phoneOk((students.find(s=>s.id===r.studentId)||{}).phone));
   const sa=$('#sfSendAll');sa.hidden=isAsst()||!cfg.alimtalk||!cfg.selfReady||!ready.length;sa.textContent=`오늘 자습 안내 모두 보내기 (${ready.length}건)`;
 }
 const sfUp=rec=>{if(!rec)return;const i=sfRecs.findIndex(r=>r.id===rec.id);if(i<0)sfRecs.push(rec);else sfRecs[i]=rec;const pi=pending.findIndex(r=>r.id===rec.id);if(pi<0)pending.push(rec);else pending[pi]=rec;renderPending()};
 $('#sfList').addEventListener('click',async e=>{
+  const u=e.target.closest('[data-sfunskip]');
+  if(u){try{await api('/api/self/skip',{method:'POST',body:{ids:u.dataset.sfunskip.split(','),on:false}});await refresh();renderSelf();toast('다시 넣었습니다.')}catch(er){fail(er)}return}
   const c=e.target.closest('.sf-card');if(!c||sfBusy)return;const sid=c.dataset.sid;
   const b=e.target.closest('[data-sf]');
   try{
-    if(b){sfBusy=true;b.disabled=true;const rec=await api('/api/self/check',{method:'POST',body:{studentId:sid,status:b.dataset.sf}});sfUp(rec);renderSelf();toast(T.SELF[b.dataset.sf].emoji+' 기록했어요')}
+    if(b){sfBusy=true;b.disabled=true;const rec=await api('/api/self/check',{method:'POST',body:{studentId:sid,status:b.dataset.sf,slot:c.dataset.slot||''}});sfUp(rec);renderSelf();toast(T.SELF[b.dataset.sf].emoji+' 기록했어요')}
     else if(e.target.closest('[data-sfundo]')){sfBusy=true;const j=await api('/api/self/undo',{method:'POST',body:{studentId:sid}});if(j&&j.deleted){sfRecs=sfRecs.filter(r=>r.id!==j.deleted);pending=pending.filter(r=>r.id!==j.deleted);renderPending()}else sfUp(j);renderSelf()}
+    else if(e.target.closest('[data-sfskip]')){const ids=e.target.closest('[data-sfskip]').dataset.sfskip.split(',');const nm=c.querySelector('.sf-h b').textContent;
+      confirmDlg(`${nm} 학생을 오늘 자습에서 뺄까요?`,'보강 시간에 수업을 받은 경우처럼 오늘 자습 기록을 하지 않을 때 씁니다. 아래 ‘오늘 자습에서 뺀 학생’에서 다시 넣을 수 있습니다.','빼기',async()=>{try{await api('/api/self/skip',{method:'POST',body:{ids,on:true}});await refresh();renderSelf();toast('오늘 자습 목록에서 뺐습니다.')}catch(er){fail(er)}},false);return}
+    else if(e.target.closest('[data-sfunskip]')){sfBusy=true;await api('/api/self/skip',{method:'POST',body:{ids:e.target.closest('[data-sfunskip]').dataset.sfunskip.split(','),on:false}});await refresh();renderSelf()}
     else if(e.target.closest('[data-sfwalkoff]')){sfBusy=true;await api('/api/self/walkin',{method:'POST',body:{studentId:sid,on:false}});await refresh();renderSelf()}
     else{const m=e.target.closest('[data-sfmsg]');if(m){const r=sfRecs.find(x=>x.id===m.dataset.sfmsg);if(r)openMsg(r)}}
   }catch(er){fail(er)}finally{sfBusy=false}
@@ -1369,20 +1366,15 @@ $('#sfList').addEventListener('change',async e=>{const i=e.target.closest('[data
   try{const rec=await api('/api/self/note',{method:'POST',body:{studentId:sid,note:i.value.trim()}});if(rec){sfUp(rec);renderSelf();toast('특이사항을 저장했습니다.')}}catch(er){fail(er)}});
 $('#sfAddBtn').addEventListener('click',()=>{const a=$('#sfAdd');a.hidden=!a.hidden;if(!a.hidden){$('#sfQ').value='';renderSfAdd();$('#sfQ').focus()}});
 function renderSfAdd(){const qv=$('#sfQ').value.trim(),td=today(),now=new Date();
-  const l=selfPeople().filter(p=>!T.selfSlotNow(p.selfTimes,now)&&p.selfWalkIn!==td&&(!qv||p.name.includes(qv)||(p.school||'').includes(qv))).sort((a,b)=>a.name.localeCompare(b.name,'ko')).slice(0,30);
+  const nm=now.getHours()*60+now.getMinutes(),busy=new Set(selfPeople().filter(p=>sfSlots.some(x=>(x.studentId?p.ids.includes(x.studentId):x.name===p.name)&&nm>=(+x.start.slice(0,2)*60+ +x.start.slice(3))-10&&nm<=(+x.end.slice(0,2)*60+ +x.end.slice(3)))).map(p=>p.ids[0]));
+  const l=selfPeople().filter(p=>!busy.has(p.ids[0])&&p.selfWalkIn!==td&&(!qv||p.name.includes(qv)||(p.school||'').includes(qv))).sort((a,b)=>a.name.localeCompare(b.name,'ko')).slice(0,30);
   $('#sfAddList').innerHTML=l.length?l.map(p=>`<button class="item" data-sfadd="${esc(p.ids[0])}"><span class="av">${esc(p.name[0]||'?')}</span><span class="it"><b>${esc(p.name)}</b><small>${esc([p.school,p.grade].filter(Boolean).join(' · ')||' ')}</small></span><span class="meta">추가</span></button>`).join(''):'<p class="empty">추가할 학생이 없습니다.</p>'}
 $('#sfQ').addEventListener('input',renderSfAdd);
 $('#sfAddList').addEventListener('click',async e=>{const b=e.target.closest('[data-sfadd]');if(!b)return;
-  try{await api('/api/self/walkin',{method:'POST',body:{studentId:b.dataset.sfadd,on:true}});$('#sfAdd').hidden=true;await refresh();renderSelf();toast('오늘 자습 목록에 넣었습니다.')}catch(er){fail(er)}});
+  try{await api('/api/self/skip',{method:'POST',body:{studentId:b.dataset.sfadd,on:false}}).catch(()=>{});await api('/api/self/walkin',{method:'POST',body:{studentId:b.dataset.sfadd,on:true}});$('#sfAdd').hidden=true;await refresh();renderSelf();toast('오늘 자습 목록에 넣었습니다.')}catch(er){fail(er)}});
 $('#sfSendAll').addEventListener('click',()=>{const ids=sfRecs.filter(r=>!r.sent&&((r.checks||[]).length||r.cmt)&&phoneOk((students.find(s=>s.id===r.studentId)||{}).phone)).map(r=>r.id);if(!ids.length)return;
   confirmDlg(`자습 안내 ${ids.length}건을 보낼까요?`,'오늘 자습 태도가 학부모님께 알림톡으로 갑니다.','보내기',async()=>{const b=$('#sfSendAll');b.disabled=true;b.textContent='보내는 중…';
     try{const r=await api('/api/send-batch',{method:'POST',body:{ids}});toast(`보냄 ${r.ok}건${r.failed?` · 실패 ${r.failed}건`:''}`)}catch(er){fail(er)}finally{b.disabled=false;await refresh();loadSelf()}},false)});
-/* 자습 시간 일괄 등록 */
-const parseSfT=t=>t.split(/\r?\n/).map(l=>l.trim()).filter(Boolean).map(l=>l.split('\t').map(x=>x.trim())).filter(c=>c[0]&&c[0]!=='이름').map(c=>c.length>=3?{name:c[0],school:c[1],times:c[2]}:{name:c[0],school:'',times:c[1]||''});
-$('#sfTimesBtn').addEventListener('click',()=>{$('#sfTT').value='';$('#sfTInfo').textContent='';open('ovSfT')});
-$('#sfTT').addEventListener('input',()=>{const l=parseSfT($('#sfTT').value);$('#sfTInfo').textContent=l.length?`${l.length}명 인식`+(l.some(x=>x.times&&!T.parseSelfTimes(x.times).length)?' · 형식이 이상한 줄이 있습니다':''):''});
-$('#sfTGo').addEventListener('click',async()=>{const rows=parseSfT($('#sfTT').value);if(!rows.length)return toast('붙여넣은 내용이 없습니다.');
-  try{const j=await api('/api/self/times',{method:'POST',body:{rows}});$('#sfTInfo').textContent=`${j.updated}명 저장.`+(j.notFound.length?` 시험대비 명단에 없는 이름: ${j.notFound.join(', ')}.`:'')+(j.bad.length?` 시간 형식 확인 필요: ${j.bad.join(', ')}.`:'');await refresh();renderSelf();if(!j.notFound.length&&!j.bad.length){close('ovSfT');toast(`${j.updated}명 자습 시간을 저장했습니다.`)}}catch(er){fail(er)}});
 addEventListener('hashchange',()=>{if(location.hash==='#self')loadSelf()});
 if(location.hash==='#self')loadSelf();
 setInterval(()=>{if(location.hash==='#self'&&document.visibilityState==='visible'&&!document.activeElement.matches('[data-sfnote],#sfQ'))renderSelf()},60000);
