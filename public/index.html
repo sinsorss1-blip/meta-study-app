@@ -111,7 +111,7 @@ h2{font-size:20px;margin:0;font-weight:800}
       <div id="sList" class="list"><p class="empty">학생 목록을 불러오는 중…</p></div>
     </div>
     <div id="clsView" hidden>
-      <div class="vh"><h2>반 선택</h2></div>
+      <div class="vh"><h2>반 선택</h2><select id="clsSortSel" aria-label="반 정렬" style="width:auto;min-height:40px"><option value="day">요일·시간순</option><option value="name">과목명순</option><option value="startNew">개강일 최근순</option><option value="startOld">개강일 오래된순</option></select></div>
       <p class="small" style="margin:0 0 10px">반 공통 내용(과목·진도·학습 내용·다음 과제)은 한 번만 쓰고, 학생마다 출결·과제·점수·코멘트만 고르면 됩니다.</p>
       <div id="cList" class="list"></div>
     </div>
@@ -751,6 +751,12 @@ function renderCfg(){
 /* students */
 const stuLine=s=>[s.school,s.grade,s.roster==='exam'?s.examSubject:T.classesOf(s).map(T.clsLabel).join(', ')].filter(Boolean).join(' · ');
 const DAYS='월화수목금토일';
+/* 개강일 '0110' → 날짜: 올해 기준, 반년 넘게 지난 날이면 내년으로 (예: 12월에 0110 → 내년 1월) */
+const clsStart=n=>{const p=T.parseClass(n);if(!p.start)return null;const[m,d]=p.start.split('/').map(Number),now=new Date();let t=new Date(now.getFullYear(),m-1,d);if((now-t)/864e5>183)t=new Date(now.getFullYear()+1,m-1,d);return +t};
+let clsSortMode=ls.get('meta.clsSort','day');
+const clsSortBy=m=>m==='name'?(a,b)=>T.clsLabel(a).localeCompare(T.clsLabel(b),'ko',{numeric:true})||clsSort(a,b)
+  :m==='startNew'||m==='startOld'?(a,b)=>{const x=clsStart(a),y=clsStart(b);if(x===y)return clsSort(a,b);if(x===null)return 1;if(y===null)return -1;return m==='startNew'?y-x:x-y}
+  :clsSort;
 const clsSort=(a,b)=>{const x=T.parseClass(a),y=T.parseClass(b);const dx=x.day?DAYS.indexOf(x.day[0]):9,dy=y.day?DAYS.indexOf(y.day[0]):9;
   return dx-dy||(x.time||'').padStart(5,'0').localeCompare((y.time||'').padStart(5,'0'))||x.subject.localeCompare(y.subject,'ko',{numeric:true})};
 const clsWhen=n=>{const p=T.parseClass(n),c=classes.find(x=>x.name===n)||{};return [p.day||c.day,p.time||c.time,p.start&&p.start+' 개강'].filter(Boolean).join(' ')};
@@ -794,10 +800,11 @@ function renderClasses(){
   const reg=new Set(classes.filter(c=>isAdm()||(c.teacherIds||[]).includes(me.tid)||(c.assistantIds||[]).includes(me.tid)).map(c=>c.name));/* 강사는 본인 담당 수업만, 수업 정보에 없는(종강 등) 수업은 뺌 */
   const limit=!isAdm()||classes.length>0;
   for(const s of students.filter(isActive)){const ks=clsList(s).filter(k=>!limit||reg.has(k));if(!ks.length){none++;continue}for(const k of ks){if(!g.has(k))g.set(k,[]);g.get(k).push(s)}}
-  const l=[...g.entries()].sort((a,b)=>clsSort(a[0],b[0]));
+  const l=[...g.entries()].sort((a,b)=>clsSortBy(clsSortMode)(a[0],b[0]));
   $('#cList').innerHTML=(l.length?l.map(([k,ss])=>`<button class="item" data-act="cls" data-id="${esc(k)}"><span class="av">${ss.length}</span><span class="it"><b>${esc(T.clsLabel(k))}</b><small>${esc(clsWhen(k))}${clsWhen(k)?' · ':''}${ss.length}명 · ${esc(ss.sort(byName).map(s=>s.name).slice(0,6).join(', '))}${ss.length>6?' 외':''}</small></span></button>`).join(''):'<div class="empty"><p>아직 반이 없습니다.</p><p>‘학생 관리’에서 학생마다 ‘반’ 칸을 채우면(예: 고1 물리 A반) 여기에 반별로 묶입니다.</p></div>')
     +(none&&l.length?`<p class="small" style="margin-top:8px">반이 비어 있는 학생 ${none}명은 ‘학생별’에서 기록하거나, 학생 관리에서 반을 넣어 주세요.</p>`:'');
 }
+$('#clsSortSel').value=clsSortMode;$('#clsSortSel').addEventListener('change',e=>{clsSortMode=e.target.value;ls.set('meta.clsSort',clsSortMode);renderClasses()});
 $('#vsw').addEventListener('click',e=>{const b=e.target.closest('[data-vw]');if(!b)return;vw=b.dataset.vw;ls.set('meta.vw',vw);renderClasses()});
 
 let clName='',clStus=[];
