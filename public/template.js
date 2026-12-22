@@ -71,7 +71,7 @@
           '학부모': '학부모님', '이름': name(r, s), '날짜': fmtDate(r.date),
           '출결': r.att || '-',
           '진도': [r.mode === 'exam' ? '시험대비' : r.subj, r.unit].filter(Boolean).join(' / ') || '-',
-          '학습내용': [r.mode === 'exam' && booksText(r) && `시험대비 교재 진행: ${booksText(r)}`, T(r.body)].filter(Boolean).join('\n') || '-',
+          '학습내용': [r.mode === 'exam' && booksText(r) && `시험대비 교재 진행: ${booksText(r)}`, T(r.body), r.mode === 'exam' && selfAttitude(r) && `자습 태도: ${selfAttitude(r)}`].filter(Boolean).join('\n') || '-',
           '테스트': scoreText(r) || '-', '과제': hw || '-', '태도': r.mood || '-', '코멘트': T(r.cmt) || '-'
         };
       }
@@ -116,14 +116,16 @@
         '■ 오늘 학습: #{학습내용}',
         '■ 테스트: #{테스트}',
         '■ 시험대비 교재 진행률: #{교재진행}',
+        '■ 자습 태도: #{자습태도}',
         '■ 다음 과제: #{다음과제}',
         '■ 코멘트: #{코멘트}',
         '',
         '본 메시지는 메타과학학원에 등록된 학생의 학부모님께 발송되는 시험대비 안내입니다.'
       ].join('\n'),
-      fit: ['학습내용', '코멘트', '다음과제'],
+      fit: ['학습내용', '코멘트', '자습태도', '다음과제'],
       build(r, s) {
         return {
+          '자습태도': selfAttitude(r, true) || '-',
           '이름': name(r, s), '날짜': fmtDate(r.date), '담당': T(r.lead) || T(s.lead) || '-', '출결': r.att || '-', '학습내용': [r.examSubject && `[${T(r.examSubject)}]`, T(r.body)].filter(Boolean).join(' ') || '-', '테스트': scoreText(r) || '-',
           '교재진행': booksText(r, true) || '-', '다음과제': T(r.next) || '-', '코멘트': T(r.cmt) || '-'
         };
@@ -141,6 +143,13 @@
   const hm = t => { const d = new Date(t); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
   function selfLines(r, multiline) {
     const l = (r.checks || []).filter(c => SELF[c.s]).map(c => `${hm(c.at)} ${SELF[c.s].msg}`);
+    if (!l.length) return '';
+    return l.length > 1 && multiline ? '\n' + l.map(x => '- ' + x).join('\n') : l.join(' / ');
+  }
+  /* 시험대비 기록 안의 자습 태도: 클릭 기록 + 특이사항 한 줄 */
+  function selfAttitude(r, multiline) {
+    const l = (r.checks || []).filter(c => SELF[c.s]).map(c => `${hm(c.at)} ${SELF[c.s].msg}`);
+    if (T(r.selfNote)) l.push(`특이사항: ${T(r.selfNote)}`);
     if (!l.length) return '';
     return l.length > 1 && multiline ? '\n' + l.map(x => '- ' + x).join('\n') : l.join(' / ');
   }
@@ -251,7 +260,7 @@
     return out.map(normCls).filter(Boolean);
   }
 
-  const api = { SELF, selfLines, selfTimeText, parseSelfTimes, selfSlotNow, selfSlotToday, parseClass, clsLabel, subjectOf, isUpper, classesOf, normCls, TPL, MAX, TEMPLATE: TPL.study_v1.text, fmtDate, dday, scoreText, hwText, examText, booksOf, booksText, vars, render, fit, message };
+  const api = { SELF, selfLines, selfAttitude, selfTimeText, parseSelfTimes, selfSlotNow, selfSlotToday, parseClass, clsLabel, subjectOf, isUpper, classesOf, normCls, TPL, MAX, TEMPLATE: TPL.study_v1.text, fmtDate, dday, scoreText, hwText, examText, booksOf, booksText, vars, render, fit, message };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.MetaTemplate = api;
 })(typeof self !== 'undefined' ? self : this);

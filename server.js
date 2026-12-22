@@ -40,6 +40,10 @@ async function repairClasses() {
     if (hit.length === 1) { await q('update records set data = jsonb_set(data, \'{cls}\', to_jsonb($2::text)) where id=$1', [r.id, hit[0]]); fixedR++; }
   }
   if (fixedS || fixedR) console.log(`수업 이름 복구: 학생 ${fixedS}명, 기록 ${fixedR}건`);
+  /* 따로 쌓였던 자습 기록(보내기 전)은 그날 시험대비 기록의 '자습 태도'로 합침 */
+  const selfs = (await q(`select * from records where data->>'mode' = 'self' and not sent`)).rows;
+  for (const r of selfs) await q(`update records set data = data || jsonb_build_object('mode','exam','selfNote', coalesce(data->>'cmt',''),'cmt','') where id=$1`, [r.id]);
+  if (selfs.length) console.log(`자습 기록 ${selfs.length}건을 시험대비 기록으로 합침`);
 }
 async function loadSettings() {
   const r = await q('select key, value from settings');
@@ -181,6 +185,8 @@ function cleanRecord(b) {
   d.progress = num(b.progress); if (d.progress !== null) d.progress = Math.max(0, Math.min(100, Math.round(d.progress)));
   const pct = x => { const n = num(x); return n === null ? null : Math.max(0, Math.min(100, Math.round(n))); };
   if (Array.isArray(b.books)) d.books = b.books.slice(0, 12).map(x => ({ name: str(x && x.name, 100), pct: pct(x && x.pct) })).filter(x => x.name || x.pct !== null);
+  if (Array.isArray(b.checks)) d.checks = b.checks.filter(c => c && T.SELF[c.s] && Number.isFinite(+c.at)).slice(-30).map(c => ({ at: +c.at, s: c.s, by: str(c.by, 50) }));
+  if (b.selfNote !== undefined) d.selfNote = str(b.selfNote, 1000);
   d.date = DATE_RE.test(b.date) ? b.date : null;
   return d;
 }
@@ -779,8 +785,12 @@ app.post('/api/records', wrap(async (req, res) => {
   if (d.mode === 'exam') d.examSubject = str(stu.examSubject, 200);
   d.teacher = req.user.name; d.createdBy = req.user.tid || 'admin'; // 작성자 = 로그인한 사람
   d.lead = await leadForRec(stu, req.user.tid, d.cls); // 메시지 '담당 선생님'
-  const id = newId();
-  const r = await q('insert into records(id,student_id,date,sent,data) values($1,$2,$3,false,$4) returning *', [id, stu.id, d.date, d]);
+  let r;
+  const same = d.mode === 'exam' && (await q(`select id from records where student_id=$1 and date=$2 and data->>'mode' = 'exam' and not sent order by created_at desc limit 1`, [stu.id, d.date])).rows[0];
+  if (same) { // 자습 탭에서 먼저 생긴 오늘 시험대비 기록에 이어서 씀 (자습 태도는 그대로)
+    if (!Array.isArray(b.checks)) delete d.checks;
+    r = await q('update records set data = data || $2::jsonb, updated_at=now() where id=$1 returning *', [same.id, JSON.stringify(d)]);
+  } else r = await q('insert into records(id,student_id,date,sent,data) values($1,$2,$3,false,$4) returning *', [newId(), stu.id, d.date, d]);
   if (d.mode === 'exam') { // 시험 정보는 학생에도 저장해 다음 기록 때 자동으로 채움
     const ex = {}; if (Array.isArray(d.books)) { const n = d.books.map(x => x.name).filter(Boolean); if (n.length) ex.examBooks = n; }
     if (Object.keys(ex).length) await q('update students set data = data || $2::jsonb where id=$1', [stu.id, JSON.stringify(ex)]);
@@ -862,7 +872,7 @@ async function selfSlotsToday(user) {
 }
 app.get('/api/self', wrap(async (req, res) => {
   const date = DATE_RE.test(req.query.date) ? req.query.date : todayYmd();
-  const r = await q(`select * from records where date=$1 and data->>'mode' = 'self' order by created_at`, [date]);
+  const r = await q(`select * from records where date=$1 and data->>'mode' in ('exam','self') order by created_at`, [date]);
   const out = [];
   for (const row of r.rows) { const x = recRow(row); if (isAdmin(req) || canSee(req, await getStudent(x.studentId))) out.push(x); }
   res.json({ date, records: out, slots: date === todayYmd() ? await selfSlotsToday(req.user) : [] });
@@ -871,10 +881,10 @@ async function selfRecordFor(req, studentId, create) {
   const stu = await getStudent(String(studentId || ''));
   if (!canSee(req, stu) || stu.roster !== 'exam') return { err: '학생을 찾을 수 없습니다.' };
   const date = todayYmd();
-  const cur = (await q(`select * from records where student_id=$1 and date=$2 and data->>'mode' = 'self' and not sent order by created_at desc limit 1`, [stu.id, date])).rows[0];
+  const cur = (await q(`select * from records where student_id=$1 and date=$2 and data->>'mode' = 'exam' and not sent order by created_at desc limit 1`, [stu.id, date])).rows[0];
   if (cur || !create) return { stu, rec: cur ? recRow(cur) : null };
   const slot = /^\d{2}:\d{2}~\d{2}:\d{2}$/.test(String(req.body && req.body.slot || '')) ? req.body.slot : ''; // 화면이 알려 준 오늘 보강 시간
-  const d = { mode: 'self', date, checks: [], cmt: '', studentName: stu.name, sendStatus: null,
+  const d = { mode: 'exam', date, checks: [], selfNote: '', att: '출석', examSubject: str(stu.examSubject, 200), studentName: stu.name, sendStatus: null,
     selfSlot: slot, walkIn: !slot,
     teacher: req.user.name, teacherName: req.user.plain || req.user.name, createdBy: req.user.tid || 'admin' };
   d.lead = await leadOf(stu, req.user.tid);
@@ -893,7 +903,8 @@ app.post('/api/self/undo', wrap(async (req, res) => {
   const { err, rec } = await selfRecordFor(req, (req.body || {}).studentId, false);
   if (err || !rec) return res.status(404).json({ error: err || '되돌릴 기록이 없습니다.' });
   const checks = (rec.checks || []).slice(0, -1);
-  if (!checks.length && !rec.cmt) { await q('delete from records where id=$1', [rec.id]); return res.json({ deleted: rec.id }); }
+  const empty = !checks.length && !rec.selfNote && !rec.body && !rec.cmt && !T.booksOf(rec).length && (rec.score === null || rec.score === undefined) && !rec.next;
+  if (empty) { await q('delete from records where id=$1', [rec.id]); return res.json({ deleted: rec.id }); }
   res.json(await patchRecord(rec.id, { checks }));
 }));
 app.post('/api/self/note', wrap(async (req, res) => {
@@ -902,7 +913,7 @@ app.post('/api/self/note', wrap(async (req, res) => {
   const { err, rec } = await selfRecordFor(req, b.studentId, !!note);
   if (err) return res.status(404).json({ error: err });
   if (!rec) return res.json(null);
-  res.json(await patchRecord(rec.id, { cmt: note }));
+  res.json(await patchRecord(rec.id, { selfNote: note }));
 }));
 app.post('/api/self/skip', wrap(async (req, res) => {
   const b = req.body || {};
