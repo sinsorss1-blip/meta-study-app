@@ -257,8 +257,8 @@ textarea{resize:vertical;line-height:1.5}
 .sf-card{border:1px solid var(--line);border-radius:16px;padding:14px;background:var(--card);display:grid;gap:10px}
 .sf-card.done{border-color:var(--ok)}
 .sf-h{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.sf-h b{font-size:18px}.sf-h small{color:var(--mute);font-size:13px}
-.sf-btns{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
-.sf-btns button{min-height:68px;border-radius:14px;border:1px solid var(--line);background:var(--soft);display:grid;place-items:center;gap:2px;font-size:13px;font-weight:600;color:var(--ink);padding:6px 2px}
+.sf-btns{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+.sf-btns button{min-height:72px;border-radius:14px;border:1px solid var(--line);background:var(--soft);display:grid;place-items:center;align-content:center;gap:3px;font-size:12px;line-height:1.2;font-weight:600;color:var(--ink);padding:6px 2px;word-break:keep-all;text-align:center;white-space:pre-line}
 .sf-btns button span{font-size:28px;line-height:1}
 .sf-btns button:active{transform:scale(.96)}
 .sf-btns button.last{border-color:var(--brand);background:color-mix(in srgb,var(--brand) 12%,var(--card))}
@@ -625,7 +625,7 @@ pre.tpl{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:1
 
 <div class="toast" id="toast" role="status" hidden></div>
 
-<script src="/template.js?v=20"></script>
+<script src="/template.js?v=22"></script>
 <script src="/makeup.js?v=4"></script>
 <script>
 {
@@ -980,7 +980,7 @@ function openRec(r){
 let recChecks=[];
 function renderRecSelf(){
   const last=recChecks[recChecks.length-1];
-  $('#rSelfBtns').innerHTML=Object.keys(T.SELF).map(k=>`<button type="button" data-rsf="${k}" class="${last&&last.s===k?'last':''}"><span>${T.SELF[k].emoji}</span>${esc(T.SELF[k].label)}</button>`).join('');
+  $('#rSelfBtns').innerHTML=Object.keys(T.SELF).map(k=>`<button type="button" data-rsf="${k}" class="${last&&last.s===k?'last':''}"><span>${T.SELF[k].emoji}</span>${esc(T.SELF[k].btn||T.SELF[k].label)}</button>`).join('');
   $('#rSelfTl').innerHTML=recChecks.map((c,i)=>T.SELF[c.s]?`<span role="button" tabindex="0" data-rsfx="${i}" title="지우기">${hmS(c.at)} ${T.SELF[c.s].emoji} ${esc(T.SELF[c.s].label)} ×</span>`:'').join('');
 }
 $('#rSelfBtns').addEventListener('click',e=>{const b=e.target.closest('[data-rsf]');if(!b)return;recChecks.push({at:Date.now(),s:b.dataset.rsf,by:me.name});renderRecSelf()});
@@ -1359,7 +1359,7 @@ function renderSelf(){
       <div class="sf-h"><b>${esc(p.name)}</b><small>${esc([p.school,p.grade].filter(Boolean).join(' · '))}</small><small>${slot?(slot.kind==='final'?'직전보강 ':'보강 ')+slot.start+'~'+slot.end:slots?'오늘 보강 '+slots:'추가로 온 학생'}</small>${sent?'<span class="badge ok">보냄</span>':''}</div>
       ${ch.length?`<div class="sf-tl">${ch.filter(c=>T.SELF[c.s]).map(c=>`<span>${hmS(c.at)} ${T.SELF[c.s].emoji}</span>`).join('')}</div>`:''}
       ${last&&T.SELF[last.s]?`<p class="sf-msg">${esc(hmS(last.at)+' '+T.SELF[last.s].msg)}</p>`:''}
-      <div class="sf-btns">${SFK.map(k=>`<button type="button" data-sf="${k}" class="${last&&last.s===k?'last':''}"><span>${T.SELF[k].emoji}</span>${esc(T.SELF[k].label)}</button>`).join('')}</div>
+      <div class="sf-btns">${SFK.map(k=>`<button type="button" data-sf="${k}" class="${last&&last.s===k?'last':''}"><span>${T.SELF[k].emoji}</span>${esc(T.SELF[k].btn||T.SELF[k].label)}</button>`).join('')}</div>
       <div class="sf-foot"><input data-sfnote placeholder="기타 특이사항 (필요할 때만)" value="${esc((r&&r.selfNote)||'')}">
       ${mine.length?'<button class="btn" data-sfundo>되돌리기</button>':''}
       ${p.selfWalkIn===td&&!slot?'<button class="btn ghost" data-sfwalkoff>목록에서 빼기</button>':`<button class="btn ghost" data-sfskip="${esc(p.ids.join(','))}" title="보강 시간에 수업을 받았으면 오늘 자습 목록에서 뺍니다">오늘 자습 아님</button>`}

@@ -148,10 +148,11 @@
 
   /* 자습 관리: 클릭 한 번 = 확인 한 번 */
   const SELF = {
-    great: { emoji: '😊', label: '집중 잘 함', msg: '😊 집중해서 열심히 공부하고 있어요! ✏️' },
+    great: { emoji: '😊', label: '집중 잘 함', btn: '집중\n잘 함', msg: '😊 집중해서 열심히 공부하고 있어요! ✏️' },
     ok: { emoji: '🙂', label: '보통', msg: '🙂 차분하게 자습하고 있어요.' },
-    low: { emoji: '😐', label: '열심히 안 함', msg: '😐 집중이 조금 흐트러졌어요. 다시 마음 잡도록 챙길게요 💪' },
-    sleepy: { emoji: '😴', label: '많이 조는 중', msg: '😴 졸음과 싸우는 중이에요… 깨워서 다시 시작했어요 ☕' }
+    low: { emoji: '😐', label: '열심히 안 함', btn: '열심히\n안 함', msg: '😐 집중이 조금 흐트러졌어요. 다시 마음 잡도록 챙길게요 💪' },
+    sleepy: { emoji: '😴', label: '많이 조는 중', btn: '많이\n조는 중', msg: '😴 졸음과 싸우는 중이에요… 깨워서 다시 시작했어요 ☕' },
+    noisy: { emoji: '🤫', label: '떠들어서 주의', btn: '떠들어서\n주의', msg: '🤫 친구와 떠들어서 주의를 줬어요. 다시 조용히 집중하고 있어요.' }
   };
   const hm = t => { const d = new Date(t); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
   function selfLines(r, multiline) {
