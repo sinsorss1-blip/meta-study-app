@@ -684,7 +684,8 @@ $('#logout').addEventListener('click',async()=>{try{await api('/api/logout',{met
 
 /* routing */
 const VIEWS=['students','makeup','self','send','log','manage'];
-const route=()=>{const h=location.hash.slice(1);const v=VIEWS.includes(h)?h:'students';VIEWS.forEach(x=>{$('#v-'+x).hidden=x!==v;$(`.tabs [data-v="${x}"]`).setAttribute('aria-current',x===v?'page':'false')})};
+const ASST_BLOCK=['makeup','send','log','manage'];/* 조교는 학습 기록·자습만 */
+const route=()=>{const h=location.hash.slice(1);let v=VIEWS.includes(h)?h:'students';if(window.__asst&&ASST_BLOCK.includes(v)){v='students';if(h)history.replaceState(null,'','#students')}VIEWS.forEach(x=>{$('#v-'+x).hidden=x!==v;$(`.tabs [data-v="${x}"]`).setAttribute('aria-current',x===v?'page':'false')})};
 addEventListener('hashchange',()=>{route();scrollTo(0,0)});
 document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>{location.hash=b.dataset.v}));
 route();
@@ -718,6 +719,9 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 
 const isAdm=()=>me.role==='admin';
 function renderMe(){
+  window.__asst=me.role!=='admin'&&me.title==='조교';
+  ASST_BLOCK.forEach(x=>{$(`.tabs [data-v="${x}"]`).hidden=window.__asst});$('#stuEdit').hidden=window.__asst;
+  if(window.__asst&&ASST_BLOCK.includes(location.hash.slice(1)))route();
   $('#meLine').innerHTML=isAdm()?`<b>${esc(me.name)}</b> (전체 관리)`:`<b>${esc(me.name)}</b> · 담당 학생만 보입니다`;
   for(const id of ['#tBtn','#ciBtn','#setBtn','#expBtn','#tFilter','#lTeacher','#selBtn'])$(id).hidden=!isAdm();
   $('#acaBtn').hidden=!isAdm()||mode==='exam';

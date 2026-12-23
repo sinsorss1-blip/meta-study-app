@@ -438,6 +438,16 @@ app.use('/api', (req, res, next) => {
   const u = validToken(readCookie(req, COOKIE));
   if (!u) return res.status(401).json({ error: '로그인이 필요합니다.' });
   req.user = u;
+  /* 조교: 담당 학생 기록 입력과 자습 관리만 (상담·보강, 전송, 학생 관리, 설정은 못 함) */
+  if (u.role !== 'admin' && (TEACHERS.get(u.tid) || {}).title === '조교') {
+    const p = req.originalUrl.split('?')[0], m = req.method;
+    const deny = /^\/api\/(makeups|exams|exam-period|calendar|sendlog|send-batch|export\.csv|settings|teachers)(\/|$)/.test(p)
+      || /^\/api\/records\/[^/]+\/(mark|send|check)$/.test(p)
+      || /^\/api\/students(\/|$)/.test(p)
+      || (/^\/api\/classes(\/|$)/.test(p) && m !== 'GET')
+      || p === '/api/self/times';
+    if (deny) return res.status(403).json({ error: '조교 계정은 담당 학생 기록 입력과 자습 관리만 할 수 있습니다.' });
+  }
   if (u.role !== 'admin') { // 누가 기록·발송했는지는 원장만 봄
     const json = res.json.bind(res);
     res.json = body => json(hideAuthors(body));
