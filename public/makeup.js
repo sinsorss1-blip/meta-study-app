@@ -1,4 +1,4 @@
-/* 보강 일정 한 줄 입력 해석 — "김민수 12/4 저녁 7시 보강", "다음주 목요일 오후 3시 반 이서연 시험대비"
+/* 상담·보강 일정 한 줄 입력 해석 — "김민수 12/4 저녁 7시 보강", "다음주 목요일 오후 3시 반 이서연 시험대비", "김민수 어머니 내일 4시 전화 상담"
    화면(미리보기)과 서버(저장 전 확인)가 이 파일 하나를 함께 씁니다. */
 (function (root) {
   const DOW = '일월화수목금토';
@@ -38,11 +38,12 @@
     const now = nowIn ? new Date(nowIn) : new Date();
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     let s = ' ' + digits(String(text || '').replace(/[\u3000\s]+/g, ' ').replace(/：/g, ':').replace(/[～〜]/g, '~')) + ' ';
-    const out = { date: '', time: '', dur: 120, name: '', kind: '', notes: [], dows: [] }; // 보강은 기본 2시간
+    const out = { date: '', time: '', dur: 120, name: '', kind: '', who: '', notes: [], dows: [] }; // 보강은 기본 2시간, 상담은 30분
     const cut = (re, fn) => { const m = re.exec(s); if (!m) return null; if (fn && fn(m) === false) return null; s = s.slice(0, m.index) + ' \u0001 ' + s.slice(m.index + m[0].length); return m; }; // 잘라낸 자리는 표시해 두어 앞뒤 글이 붙어 읽히지 않게
 
     /* 구분 */
-    if (cut(/시험\s*대비|내신\s*대비|직전\s*보강|직보|시험\s*보강/)) out.kind = 'exam';
+    if (cut(/(?:학부모|어머니|어머님|아버지|아버님|부모님)?\s*(?:전화|방문|대면|카톡)?\s*상담/, m => { out.kind = 'consult'; const w = m[0].replace(/\s*상담$/, '').trim(); if (w) out.who = w; })) { /* 상담 */ }
+    else if (cut(/시험\s*대비|내신\s*대비|직전\s*보강|직보|시험\s*보강/)) out.kind = 'exam';
     else if (cut(/평상시|평소|정규\s*보강|일반\s*보강/)) out.kind = 'normal';
 
     /* 걸리는 시간: "2시간", "1시간 30분", "1시간 반", "90분 동안" */
@@ -110,18 +111,19 @@
       out.date = ymd(date);
       if (date < today && !hadYear) out.notes.push('이미 지난 날짜입니다.');
     }
+    if (out.kind === 'consult' && !durSet && !(t2 && out.dur !== 120)) out.dur = 30; // 상담은 기본 30분
     out.dur = Math.max(10, Math.min(600, out.dur || 120));
 
     /* 남은 글 = 이름(제목) */
     out.name = s.replace(/[()[\]{}\u0001]/g, ' ').split(/\s+/).filter(Boolean)
       .filter(w => !/^(매주|마다|보강|보충|수업|일정|날|에|에서|으로|로|은|는|이|가|을|를|잡아줘|잡아|줘|주세요|추가|추가해|추가해줘|등록|등록해|등록해줘|넣어|넣어줘|기입|기입해|기입해줘|해줘|해|입니다|이요|요|있어|있음|있습니다|예정|,|\.)$/.test(w))
-      .join(' ').replace(/(?:\s*(?:보강|보충))$/, '').replace(/^[,.\s]+|[,.\s]+$/g, '').slice(0, 80);
+      .join(' ').replace(/(?:\s*(?:보강|보충))$/, '').concat(out.who ? ' ' + out.who : '').replace(/^[,.\s]+|[,.\s]+$/g, '').slice(0, 80);
     return out;
   }
 
   /* 화면·캘린더 표시용 */
-  const KIND = { normal: '학습관리 보강', exam: '시험대비 보강', final: '직전보강' };
-  const TAG = { normal: '[보강]', exam: '[시험대비 보강]', final: '[직전보강]' };
+  const KIND = { normal: '학습관리 보강', exam: '시험대비 보강', final: '직전보강', consult: '상담' };
+  const TAG = { normal: '[보강]', exam: '[시험대비 보강]', final: '[직전보강]', consult: '[상담]' };
   function fmtTime(t) {
     if (!t) return '';
     const [h, m] = t.split(':').map(Number);

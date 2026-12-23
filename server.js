@@ -371,7 +371,7 @@ function feedUser(token) {
   const te = TEACHERS.get(uid);
   return te && te.active ? { role: 'teacher', tid: uid } : null;
 }
-const FEEDS = { 'all.ics': ['', '메타 보강'], 'normal.ics': ['normal', '메타 학습관리 보강'], 'exam.ics': ['exam', '메타 시험대비 보강'] };
+const FEEDS = { 'all.ics': ['', '메타 상담·보강'], 'normal.ics': ['normal', '메타 학습관리 보강'], 'exam.ics': ['exam', '메타 시험대비 보강'], 'consult.ics': ['consult', '메타 상담'] };
 app.get('/cal/:token/:file', wrap(async (req, res) => {
   const user = feedUser(req.params.token), f = FEEDS[req.params.file];
   if (!user || !f) return res.status(404).send('Not found');
@@ -1142,12 +1142,12 @@ async function cleanMakeup(req, b) {
   const raw = str(b.text, 300);
   const p = raw ? MK.parse(raw) : {};
   const d = {
-    kind: ['normal', 'exam'].includes(b.kind) ? b.kind : (p.kind || 'normal'),
+    kind: ['normal', 'exam', 'consult'].includes(b.kind) ? b.kind : (p.kind || 'normal'),
     name: str(b.name, 80) || p.name || '', memo: str(b.memo, 500), raw,
     dur: Math.max(10, Math.min(600, Math.round(num(b.dur) || p.dur || 120))), studentId: ''
   };
   const date = okDate(b.date) ? b.date : (p.date || ''), time = TIME_RE.test(b.time) ? b.time : (p.time || '');
-  if (!d.name) return { error: '누구 보강인지 이름을 적어 주세요. (예: 김민수 12/24 저녁 7시 보강)' };
+  if (!d.name) return { error: d.kind === 'consult' ? '누구 상담인지 이름을 적어 주세요. (예: 김민수 어머니 12/24 오후 4시 전화 상담)' : '누구 보강인지 이름을 적어 주세요. (예: 김민수 12/24 저녁 7시 보강)' };
   if (!date) return { error: '날짜를 알 수 없습니다. (예: 12/24, 다음주 목요일, 내일)' };
   if (!time) return { error: '시간을 알 수 없습니다. (예: 저녁 7시, 오후 3시 반, 19:30)' };
   if (b.studentId) { const stu = await getStudent(String(b.studentId)); if (canSee(req, stu)) d.studentId = stu.id; }
@@ -1186,7 +1186,7 @@ app.post('/api/makeups', wrap(async (req, res) => {
   const c = await cleanMakeup(req, req.body || {});
   if (c.error) return res.status(400).json({ error: c.error });
   const dup = await q(`select 1 from makeups where date=$1 and time=$2 and data->>'name'=$3 and data->>'kind'=$4 and coalesce(data->>'deleted','') <> 'true' limit 1`, [c.date, c.time, c.d.name, c.d.kind]);
-  if (dup.rows[0]) return res.status(409).json({ error: '같은 이름·날짜·시간의 보강이 이미 들어 있습니다.' });
+  if (dup.rows[0]) return res.status(409).json({ error: `같은 이름·날짜·시간의 ${c.d.kind === 'consult' ? '상담' : '보강'}이 이미 들어 있습니다.` });
   c.d.teacher = req.user.name; c.d.createdBy = req.user.tid || ADMIN_ID; c.d.seq = 0; c.d.gSynced = false;
   const id = newId();
   await q('insert into makeups(id,date,time,data) values($1,$2,$3,$4)', [id, c.date, c.time, c.d]);
@@ -1194,7 +1194,7 @@ app.post('/api/makeups', wrap(async (req, res) => {
 }));
 app.put('/api/makeups/:id', wrap(async (req, res) => {
   const old = await makeupFor(req, req.params.id);
-  if (!old) return res.status(404).json({ error: '보강 일정을 찾을 수 없습니다.' });
+  if (!old) return res.status(404).json({ error: '일정을 찾을 수 없습니다.' });
   const c = await cleanMakeup(req, { ...(req.body || {}), text: '' });
   if (c.error) return res.status(400).json({ error: c.error });
   const patch = { kind: c.d.kind, name: c.d.name, memo: c.d.memo, dur: c.d.dur, studentId: c.d.studentId || (c.d.name === old.name ? old.studentId || '' : ''), seq: (old.seq || 0) + 1, gSynced: false };
@@ -1209,7 +1209,7 @@ app.put('/api/makeups/:id', wrap(async (req, res) => {
 }));
 app.delete('/api/makeups/:id', wrap(async (req, res) => {
   const old = await makeupFor(req, req.params.id);
-  if (!old) return res.status(404).json({ error: '보강 일정을 찾을 수 없습니다.' });
+  if (!old) return res.status(404).json({ error: '일정을 찾을 수 없습니다.' });
   await removeMakeup(old.id);
   res.json({ ok: true });
 }));
