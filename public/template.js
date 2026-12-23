@@ -61,7 +61,10 @@
     }
     if (scoreText(r)) l.push(scoreText(r));
     for (const b of booksOf(r)) l.push(`${b.name ? T(b.name) + ' ' : '교재 '}${b.pct}% 진행`);
-    if (r.mode !== 'exam' && hwText(r)) l.push(r.hwRate === 'none' ? '지난 과제 없음' : `지난 과제 ${hwText(r)}${hwSay(r) ? ' — ' + hwSay(r) : ' 해 옴'}`);
+    if (r.mode !== 'exam' && hwText(r)) { // 수행률 줄 아래에 한마디를 따로 한 줄로
+      if (r.hwRate === 'none') l.push('지난 과제 없음');
+      else { l.push(`지난 과제 ${hwText(r)}${hwSay(r) ? '' : ' 해 옴'}`); if (hwSay(r)) l.push(hwSay(r)); }
+    }
     return listText(l);
   }
   const MOOD = { '매우 좋음': '😊 수업 내내 집중하고 적극적으로 참여했어요!', '좋음': '🙂 차분하게 수업에 잘 참여했어요.', '보통': '😐 무난하게 수업을 들었어요.', '노력 필요': '💪 집중이 조금 아쉬웠어요. 다음 시간에 더 챙길게요.', '산만함': '🌀 수업 중 주의가 자주 흩어졌어요. 집중할 수 있도록 계속 챙길게요.', '자세 불량': '🪑 수업 자세가 흐트러질 때가 있었어요. 바른 자세로 듣도록 지도하고 있어요.' };
@@ -97,7 +100,7 @@
       fit: ['학습내용', '코멘트', '과제'],
       build(r, s) {
         const ht = hwText(r);
-        const hw = [ht && (!has(r.hwRate) ? `지난 과제 ${ht}` : r.hwRate !== 'none' ? `과제 수행 ${ht}${hwSay(r) ? ' — ' + hwSay(r) : ''}` : ht), r.next && `다음 과제: ${T(r.next)}`].filter(Boolean).join('\n');
+        const hw = [ht && (!has(r.hwRate) ? `지난 과제 ${ht}` : r.hwRate !== 'none' ? `과제 수행 ${ht}${hwSay(r) ? '\n' + hwSay(r) : ''}` : ht), r.next && `다음 과제: ${T(r.next)}`].filter(Boolean).join('\n');
         return {
           '학부모': '학부모님', '이름': name(r, s), '날짜': fmtDate(r.date),
           '출결': r.att || '-',
