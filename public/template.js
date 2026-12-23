@@ -38,6 +38,16 @@
   /* 여러 줄이면 '- ' 목록, 한 줄이면 그대로, 없으면 '-' */
   const listText = l => { l = l.filter(Boolean); return !l.length ? '-' : l.length === 1 ? l[0] : '\n' + l.map(x => '- ' + x).join('\n'); };
   /* 오늘 한 일: 적은 것만 모아서 (출결 이상 → 진도·학습 내용 → 테스트 → 교재 진행 → 지난 과제) */
+  /* 과제 수행률에 따라 붙는 한마디 (템플릿은 그대로, '오늘 한 일' 안에 들어감) */
+  const HW_SAY = {
+    100: '완벽하게 잘했어요! 👏',
+    80: '거의 다 해 왔어요. 조금만 더 힘내요! 👍',
+    60: '절반 넘게 해 왔어요. 끝까지 마무리하도록 챙길게요.',
+    40: '과제를 많이 못 해 왔어요. 다음엔 꼭 마무리하도록 지도할게요.',
+    20: '과제 태도의 개선이 필요해요. 가정에서도 함께 챙겨 주세요.',
+    0: '과제를 해 오지 않았어요. 가정에서도 꼭 함께 확인 부탁드려요.'
+  };
+  const hwSay = r => (has(r.hwRate) && r.hwRate !== 'none' && HW_SAY[r.hwRate] !== undefined ? HW_SAY[r.hwRate] : '');
   function todayDone(r) {
     const l = [];
     if (r.att && r.att !== '출석') l.push(r.att);
@@ -51,7 +61,7 @@
     }
     if (scoreText(r)) l.push(scoreText(r));
     for (const b of booksOf(r)) l.push(`${b.name ? T(b.name) + ' ' : '교재 '}${b.pct}% 진행`);
-    if (r.mode !== 'exam' && hwText(r)) l.push(r.hwRate === 'none' ? '지난 과제 없음' : `지난 과제 ${hwText(r)} 해 옴`);
+    if (r.mode !== 'exam' && hwText(r)) l.push(r.hwRate === 'none' ? '지난 과제 없음' : `지난 과제 ${hwText(r)}${hwSay(r) ? ' — ' + hwSay(r) : ' 해 옴'}`);
     return listText(l);
   }
   const MOOD = { '매우 좋음': '😊 수업 내내 집중하고 적극적으로 참여했어요!', '좋음': '🙂 차분하게 수업에 잘 참여했어요.', '보통': '😐 무난하게 수업을 들었어요.', '노력 필요': '💪 집중이 조금 아쉬웠어요. 다음 시간에 더 챙길게요.', '산만함': '🌀 수업 중 주의가 자주 흩어졌어요. 집중할 수 있도록 계속 챙길게요.', '자세 불량': '🪑 수업 자세가 흐트러질 때가 있었어요. 바른 자세로 듣도록 지도하고 있어요.' };
@@ -87,7 +97,7 @@
       fit: ['학습내용', '코멘트', '과제'],
       build(r, s) {
         const ht = hwText(r);
-        const hw = [ht && (!has(r.hwRate) ? `지난 과제 ${ht}` : r.hwRate !== 'none' ? `과제 수행 ${ht}` : ht), r.next && `다음 과제: ${T(r.next)}`].filter(Boolean).join('\n');
+        const hw = [ht && (!has(r.hwRate) ? `지난 과제 ${ht}` : r.hwRate !== 'none' ? `과제 수행 ${ht}${hwSay(r) ? ' — ' + hwSay(r) : ''}` : ht), r.next && `다음 과제: ${T(r.next)}`].filter(Boolean).join('\n');
         return {
           '학부모': '학부모님', '이름': name(r, s), '날짜': fmtDate(r.date),
           '출결': r.att || '-',
@@ -274,7 +284,7 @@
     return out.map(normCls).filter(Boolean);
   }
 
-  const api = { SELF, selfLines, selfAttitude, selfTimeText, parseSelfTimes, selfSlotNow, selfSlotToday, parseClass, clsLabel, subjectOf, isUpper, classesOf, normCls, TPL, MAX, TEMPLATE: TPL.study_v1.text, fmtDate, dday, scoreText, hwText, examText, booksOf, booksText, vars, render, fit, message };
+  const api = { HW_SAY, hwSay, SELF, selfLines, selfAttitude, selfTimeText, parseSelfTimes, selfSlotNow, selfSlotToday, parseClass, clsLabel, subjectOf, isUpper, classesOf, normCls, TPL, MAX, TEMPLATE: TPL.study_v1.text, fmtDate, dday, scoreText, hwText, examText, booksOf, booksText, vars, render, fit, message };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.MetaTemplate = api;
 })(typeof self !== 'undefined' ? self : this);
