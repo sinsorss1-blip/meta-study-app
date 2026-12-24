@@ -1029,7 +1029,7 @@ async function makeupsFor(user, since, withFinal) {
   rows = rows.filter(x => x.kind !== 'final');
   if (user.role !== 'admin') {
     const mine = new Set((await q(`select id from students where data->'teacherIds' ? $1`, [user.tid])).rows.map(r => r.id));
-    rows = rows.filter(x => x.createdBy === user.tid || (x.studentId && mine.has(x.studentId)));
+    rows = rows.filter(x => x.createdBy === user.tid || x.tid === user.tid || (x.studentId && mine.has(x.studentId)));
   }
   if (withFinal && finals.length) {
     const roster = await examRoster(user);
@@ -1154,7 +1154,8 @@ async function cleanMakeup(req, b) {
   const d = {
     kind: ['normal', 'exam', 'consult'].includes(b.kind) ? b.kind : (p.kind || 'normal'),
     name: str(b.name, 80) || p.name || '', memo: str(b.memo, 500), raw,
-    dur: Math.max(10, Math.min(600, Math.round(num(b.dur) || p.dur || 120))), studentId: ''
+    dur: Math.max(10, Math.min(600, Math.round(num(b.dur) || p.dur || 120))), studentId: '',
+    tid: isAdmin(req) && (b.tid === ADMIN_ID || TEACHERS.has(String(b.tid || ''))) ? String(b.tid) : '' // 담당 강사를 직접 정한 경우 (원장만)
   };
   const date = okDate(b.date) ? b.date : (p.date || ''), time = TIME_RE.test(b.time) ? b.time : (p.time || '');
   if (!d.name) return { error: d.kind === 'consult' ? '누구 상담인지 이름을 적어 주세요. (예: 김민수 어머니 12/24 오후 4시 전화 상담)' : '누구 보강인지 이름을 적어 주세요. (예: 김민수 12/24 저녁 7시 보강)' };
@@ -1207,7 +1208,7 @@ app.put('/api/makeups/:id', wrap(async (req, res) => {
   if (!old) return res.status(404).json({ error: '일정을 찾을 수 없습니다.' });
   const c = await cleanMakeup(req, { ...(req.body || {}), text: '' });
   if (c.error) return res.status(400).json({ error: c.error });
-  const patch = { kind: c.d.kind, name: c.d.name, memo: c.d.memo, dur: c.d.dur, studentId: c.d.studentId || (c.d.name === old.name ? old.studentId || '' : ''), seq: (old.seq || 0) + 1, gSynced: false };
+  const patch = { ...(isAdmin(req) && (req.body || {}).tid !== undefined ? { tid: c.d.tid } : {}), kind: c.d.kind, name: c.d.name, memo: c.d.memo, dur: c.d.dur, studentId: c.d.studentId || (c.d.name === old.name ? old.studentId || '' : ''), seq: (old.seq || 0) + 1, gSynced: false };
   const b = req.body || {}, p = activePeriod();
   let rep = b.repeat === undefined ? !!old.repeat : !!b.repeat; // 매주 반복 여부 (시험대비 보강만)
   if (c.d.kind !== 'exam') rep = false;

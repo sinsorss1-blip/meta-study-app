@@ -152,6 +152,7 @@ h2{font-size:20px;margin:0;font-weight:800}
     <div class="mkprev" id="mkPrev" hidden></div>
     <button class="btn pri big" id="mkGo" disabled style="margin-top:10px">캘린더에 넣기</button>
     <div class="vh"><h2 style="font-size:17px" id="mkUpTitle">예정된 보강</h2><span class="mute" id="mkCount" style="margin:0"></span></div>
+    <div id="mkOwnerWrap" hidden style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><select id="mkOwner" aria-label="강사별 보기" style="flex:1;min-height:42px"></select></div>
     <div class="seg" id="mkFilter" hidden role="group" aria-label="구분별 보기" style="margin-bottom:10px"><button type="button" data-f="" aria-pressed="true">전체</button><button type="button" data-f="normal" aria-pressed="false">평상시</button><button type="button" data-f="exam" aria-pressed="false">시험대비 명단</button></div>
     <p class="small" id="mkRosterHelp" hidden style="margin:0 0 8px">요일·시간대별 명단입니다. 이름을 누르면 수정·삭제할 수 있습니다.</p>
     <div class="list" id="mkList"><p class="empty">불러오는 중…</p></div>
@@ -363,6 +364,7 @@ pre.tpl{white-space:pre-wrap;background:var(--soft);padding:12px;border-radius:1
     <fieldset><legend>구분</legend><div class="seg" id="meKind"><button type="button" data-k="normal">학습관리 보강</button><button type="button" data-k="exam">시험대비 보강</button><button type="button" data-k="consult">상담</button></div></fieldset>
     <div class="row2"><label>날짜<input type="date" id="meDate" required></label><label>시작 시간<input type="time" id="meTime" required step="300"></label></div>
     <label>걸리는 시간<select id="meDur"></select></label>
+    <label id="meOwnerL" hidden>담당 강사<select id="meOwner"></select><span class="small" style="font-weight:400">‘자동’이면 등록한 강사, 원장님이 넣은 건 학생의 담당 강사로 잡힙니다.</span></label>
     <label id="meRepWrap" hidden style="display:flex;flex-direction:row;align-items:center;gap:10px;font-weight:700;color:var(--ink)"><input type="checkbox" id="meRep" style="width:22px;height:22px;flex:none"><span>매주 반복 <small id="meRepInfo" style="font-weight:400;color:var(--mute)"></small></span></label>
     <label><span id="meMemoL">메모 (캘린더 일정 설명에 들어갑니다)</span><textarea id="meMemo" rows="3" maxlength="500" placeholder="예: 3단원 보충, 2강의실"></textarea></label>
     <div class="foot"><button type="submit" class="btn pri big">저장</button></div>
@@ -705,7 +707,7 @@ async function refresh(){
   try{
     const j=await api('/api/bootstrap');
     me=j.me||me;teachers=j.teachers||[];classes=j.classes||[];allStudents=j.students;students=allStudents.filter(inRoster);pending=j.pending;cfg=j.config;loaded=true;note('');
-    renderMe();renderCfg();renderStudents();renderPending();if(location.hash==='#self')renderSelf();if(cur)renderStuHead();if(!$('#ovT').hidden)renderTeachers();
+    renderMe();renderCfg();renderStudents();renderPending();if(location.hash==='#self')renderSelf();if(location.hash==='#makeup'&&typeof renderMk==='function')renderMk();if(cur)renderStuHead();if(!$('#ovT').hidden)renderTeachers();
   }catch(e){if(!e.auth){loaded=true;note('서버에 연결할 수 없습니다. '+(e.message||''));renderStudents()}}
 }
 async function loadHist(){
@@ -1504,7 +1506,7 @@ const mkRel=d=>{const t=today();if(d===t)return'오늘';const a=new Date(t),b=ne
 const mkRow=x=>{const end=MK.endOf(x.date,x.time,x.dur),rel=mkRel(x.date);
   return `<div class="mkrow"><div class="l1"><b>${esc(x.name)}</b><span class="kd ${x.kind==='exam'?'exam':x.kind==='consult'?'cs':''}">${MK.KIND[x.kind]||MK.KIND.normal}</span></div>
   <span class="when">${rel?`<em>${rel}</em>`:''}${esc(MK.fmtDay(x.date))} ${esc(MK.fmtTime(x.time))} ~ ${esc(MK.fmtTime(end.time))}</span>
-  ${x.memo?`<small>${x.kind==='consult'?'<b>상담 내용</b> ':''}${esc(x.memo)}</small>`:x.kind==='consult'&&x.date<=today()?'<small class="warn">상담 내용을 아직 안 적었습니다 → 수정에서 적기</small>':''}${isAdm()&&x.teacher?`<small>등록 ${esc(x.teacher)}</small>`:''}${x.gError&&isAdm()?`<small class="err">구글 캘린더: ${esc(x.gError)}</small>`:''}
+  ${x.memo?`<small>${x.kind==='consult'?'<b>상담 내용</b> ':''}${esc(x.memo)}</small>`:x.kind==='consult'&&x.date<=today()?'<small class="warn">상담 내용을 아직 안 적었습니다 → 수정에서 적기</small>':''}${isAdm()&&x.kind==='normal'?`<small>${mkOwners(x).includes('')?'담당 미정':'담당 '+esc(mkOwners(x).map(ownerName).join(', '))}${x.teacher?' · 등록 '+esc(x.teacher):''}</small>`:isAdm()&&x.teacher?`<small>등록 ${esc(x.teacher)}</small>`:''}${x.gError&&isAdm()?`<small class="err">구글 캘린더: ${esc(x.gError)}</small>`:''}
   <div class="ra"><button class="btn" data-mk="edit" data-id="${esc(x.id)}">${x.kind==='consult'?'내용 적기·수정':'수정'}</button><button class="btn ghost" data-mk="del" data-id="${esc(x.id)}">삭제</button></div></div>`};
 /* 시험대비 보강: 날짜(요일) → 시간대별 명단 */
 const mkSlots=(list,key=x=>x.date)=>{const days=new Map();for(const x of list){const end=MK.endOf(x.date,x.time,x.dur).time,dk=key(x);if(!days.has(dk))days.set(dk,new Map());const d=days.get(dk),k=x.time;if(!d.has(k))d.set(k,{time:x.time,end,same:true,items:[]});const sl=d.get(k);if(sl.end!==end){sl.same=false;if(end>sl.end)sl.end=end}sl.items.push({...x,end})}
@@ -1513,22 +1515,49 @@ const wkKey=x=>String((MK.dowOf(x.date)+6)%7),wkName=k=>MK.DOW[(+k+1)%7]+'요일
 const mkRoster=(list,weekly)=>mkSlots(list,weekly?wkKey:undefined).map(d=>{const rel=weekly?'':mkRel(d.date),n=d.slots.reduce((a,sl)=>a+sl.items.length,0);
   return `<div class="rday"><h4>${rel?`<em>${rel}</em>`:''}${weekly?'매주 '+wkName(d.date):esc(MK.fmtDay(d.date))}<span>${n}명</span></h4>${d.slots.map(sl=>`<div class="rslot"><div class="rt"><b>${esc(MK.fmtTime(sl.time))}</b><small>${sl.same?'~ '+esc(MK.fmtTime(sl.end))+' · ':''}${sl.items.length}명</small></div><div class="rn">${sl.items.map(x=>`<button type="button" data-mk="edit" data-id="${esc(x.id)}" title="${esc(x.memo||'')}">${esc(x.name)}${sl.same?'':`<i>~${esc(MK.fmtTime(x.end).replace(/^오[전후] /,''))}</i>`}${x.memo?'<i>메모</i>':''}</button>`).join('')}</div></div>`).join('')}</div>`}).join('');
 const mkRosterText=(list,weekly)=>mkSlots(list,weekly?wkKey:undefined).map(d=>`\n■ ${weekly?'매주 '+wkName(d.date):MK.fmtDay(d.date)}\n`+d.slots.map(sl=>`${MK.fmtTime(sl.time)}${sl.same?'~'+MK.fmtTime(sl.end):''} (${sl.items.length}명): ${sl.items.map(x=>x.name+(sl.same?'':`(~${MK.fmtTime(x.end)})`)).join(', ')}`).join('\n')).join('\n');
+/* 보강 담당 강사: 직접 정한 강사 → 등록한 강사 → (원장이 넣은 것) 학생의 담당 강사 → 원장 */
+const mkOwners=x=>{
+  if(x.tid)return [x.tid];
+  const by=teachers.find(t=>t.id===x.createdBy);
+  if(by&&by.title!=='조교')return [by.id];
+  const st=x.studentId&&allStudents.find(s=>s.id===x.studentId);
+  const ids=st?(st.teacherIds||[]).filter(id=>id==='admin'||(teachers.find(t=>t.id===id)||{}).title==='강사'):[];
+  if(ids.length)return ids;
+  return x.createdBy==='admin'?['admin']:[''];
+};
+const ownerName=id=>id==='admin'?(me.name||'원장'):id?(teachers.find(t=>t.id===id)||{name:'(삭제된 강사)'}).name+' 강사':'담당 미정';
+let mkOwner=ls.get('meta.mkOwner','');
+function renderMkOwner(){
+  const on=isAdm()&&mkFilter==='normal';$('#mkOwnerWrap').hidden=!on;if(!on)return;
+  const ids=[...new Set(mks.filter(x=>x.kind==='normal').flatMap(mkOwners))];
+  const opts=[['','강사별로 묶어 보기 (전체)'],['admin',ownerName('admin')],...teachers.filter(t=>t.title!=='조교').map(t=>[t.id,t.name+' 강사'])];
+  if(ids.includes(''))opts.push(['-','담당 미정']);
+  $('#mkOwner').innerHTML=opts.map(([v,l])=>`<option value="${esc(v)}">${esc(l)}</option>`).join('');
+  if(!opts.some(o=>o[0]===mkOwner))mkOwner='';$('#mkOwner').value=mkOwner;
+}
 function renderMk(){
   const t=today(),by=(a,b)=>(a.date+a.time).localeCompare(b.date+b.time);
-  const all=mks.filter(x=>!mkFilter||x.kind===mkFilter),live=x=>x.repeat?x.until>=t:x.date>=t;
+  renderMkOwner();
+  const ownOk=x=>!(isAdm()&&mkFilter==='normal'&&mkOwner)||mkOwners(x).includes(mkOwner==='-'?'':mkOwner);
+  const all=mks.filter(x=>(!mkFilter||x.kind===mkFilter)&&ownOk(x)),live=x=>x.repeat?x.until>=t:x.date>=t;
   const up=all.filter(live).sort(by),past=all.filter(x=>!live(x)).sort((a,b)=>by(b,a));
   const wk=up.filter(x=>x.repeat),one=up.filter(x=>!x.repeat);
   $('#mkCount').textContent=up.length?`${up.length}건`:'';
   $('#mkCopy').hidden=mkFilter!=='exam'||!up.length;
   $('#mkUpTitle').textContent=mkFilter==='consult'?'상담 일정':'예정된 보강';
   $('#mkPastBtn').textContent=$('#mkPast').hidden?(mkFilter==='consult'?'지난 상담 보기 (최근 30일)':'지난 보강 보기 (최근 30일)'):'접기';
-  $('#mkList').innerHTML=!up.length?`<p class="empty">예정된 ${mkFilter?MK.KIND[mkFilter]:'보강'}이 없습니다.</p>`:mkFilter!=='exam'?up.map(mkRow).join(''):
+  const grouped=isAdm()&&mkFilter==='normal'&&!mkOwner;
+  const byOwner=l=>{const g=new Map();for(const x of l)for(const o of mkOwners(x)){if(!g.has(o))g.set(o,[]);g.get(o).push(x)}
+    const order=[...g.keys()].sort((a,b)=>(a==='admin'?-1:b==='admin'?1:a===''?1:b===''?-1:ownerName(a).localeCompare(ownerName(b),'ko')));
+    return order.map(o=>`<h3 class="mksec">${esc(ownerName(o))} · ${g.get(o).length}건</h3>`+g.get(o).map(mkRow).join('')).join('')};
+  $('#mkList').innerHTML=!up.length?`<p class="empty">예정된 ${mkFilter?MK.KIND[mkFilter]:'보강'}이 없습니다.</p>`:grouped?byOwner(up):mkFilter!=='exam'?up.map(mkRow).join(''):
     (wk.length?`<h3 class="mksec">매주 오는 보강 · ${esc(MK.fmtDay(wk.map(x=>x.until).sort().pop()))}까지</h3>`+mkRoster(wk,true):'')+(one.length?`<h3 class="mksec">날짜 지정 보강</h3>`+mkRoster(one):'');
   $('#mkPastBtn').hidden=!past.length;
   $('#mkPast').innerHTML=past.map(mkRow).join('');
   if(!past.length)$('#mkPast').hidden=true;
 }
 async function loadMk(){try{const [m,pd,ex]=await Promise.all([api('/api/makeups'),api('/api/exam-period'),api('/api/exams')]);mks=m;mkPeriod=pd.period;exams=ex;renderMk();renderPeriod();if(!$('#mkFinalWrap').contains(document.activeElement))renderFx();mkPreview()}catch(e){if(!e.auth&&!mks.length)$('#mkList').innerHTML='<p class="empty">보강 일정을 불러오지 못했습니다.</p>'}}
+$('#mkOwner').addEventListener('change',e=>{mkOwner=e.target.value;ls.set('meta.mkOwner',mkOwner);renderMk()});
 const mkSetFilter=f=>{mkFilter=f;document.querySelectorAll('#mkFilter button').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.f===f)));$('#mkRosterHelp').hidden=f!=='exam';renderMk()};
 $('#mkFilter').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(b)mkSetFilter(b.dataset.f)});
 $('#mkCopy').addEventListener('click',async()=>{const t=today(),ex=mks.filter(x=>x.kind==='exam'),wk=ex.filter(x=>x.repeat&&x.until>=t),one=ex.filter(x=>!x.repeat&&x.date>=t),txt='[메타과학학원 시험대비 보강 명단]\n'+(wk.length?mkRosterText(wk,true)+'\n':'')+(one.length?mkRosterText(one):'');try{await navigator.clipboard.writeText(txt);toast('시험대비 보강 명단을 복사했습니다.')}catch(er){prompt('아래 명단을 복사하세요.',txt)}});
@@ -1581,6 +1610,7 @@ $('#meKind').addEventListener('click',e=>{const b=e.target.closest('[data-k]');i
 function mkDelete(x){confirmDlg(`${x.name} ${x.kind==='consult'?'상담':'보강'}을 삭제할까요?`,x.repeat?`매주 ${MK.DOW[MK.dowOf(x.date)]}요일 ${MK.fmtTime(x.time)} · 기간 전체가 캘린더에서 사라집니다.`:`${MK.fmtDay(x.date)} ${MK.fmtTime(x.time)} · 캘린더에서도 사라집니다.`,'삭제',async()=>{try{await api('/api/makeups/'+x.id,{method:'DELETE'});mks=mks.filter(m=>m.id!==x.id);renderMk();if(!$('#ovMk').hidden)close('ovMk');toast('삭제했습니다.')}catch(er){fail(er)}},true)}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-mk]');if(!b)return;const x=mks.find(m=>m.id===b.dataset.id);if(!x)return;
   if(b.dataset.mk==='del')return mkDelete(x);
+  {const on=isAdm()&&x.kind!=='consult';$('#meOwnerL').hidden=!on;if(on){$('#meOwner').innerHTML=[['','자동 ('+mkOwners({...x,tid:''}).map(ownerName).join(', ')+')'],['admin',ownerName('admin')],...teachers.filter(t=>t.title!=='조교').map(t=>[t.id,t.name+' 강사'])].map(([v,l])=>`<option value="${esc(v)}">${esc(l)}</option>`).join('');$('#meOwner').value=x.tid||''}}
   mkEdit=x;$('#meName').value=x.name;meKindSet(['exam','consult'].includes(x.kind)?x.kind:'normal');const cs=x.kind==='consult';
   $('#meTitle').textContent=cs?'상담 일정 · 내용':'보강 일정 수정';$('#meMemoL').textContent=cs?'상담 내용·결과 (앱에서만 보이고 캘린더에는 안 올라갑니다)':'메모 (캘린더 일정 설명에 들어갑니다)';$('#meMemo').placeholder=cs?'예: 내신 대비 일정 문의, 주 2회 보강 원하심 → 화·목 7시로 안내':'예: 3단원 보충, 2강의실';$('#meDate').value=x.date;$('#meTime').value=x.time;$('#meMemo').value=x.memo||'';
   const P=actP(),canRep=x.kind==='exam'&&(x.repeat||!!P);$('#meRepWrap').hidden=!canRep;$('#meRep').checked=!!x.repeat;$('#meRepInfo').textContent=canRep?`· ${MK.fmtDay(x.repeat&&x.until?x.until:P.end)}까지, 날짜 칸의 요일마다`:'';
@@ -1589,6 +1619,7 @@ $('#meDel').addEventListener('click',()=>{if(mkEdit)mkDelete(mkEdit)});
 $('#mkEF').addEventListener('submit',async e=>{e.preventDefault();if(!mkEdit)return;
   const k=document.querySelector('#meKind [aria-pressed="true"]');
   const body={name:$('#meName').value.trim(),kind:k?k.dataset.k:'normal',date:$('#meDate').value,time:$('#meTime').value.slice(0,5),dur:+$('#meDur').value,memo:$('#meMemo').value.trim()};
+  if(!$('#meOwnerL').hidden)body.tid=$('#meOwner').value;
   if(!$('#meRepWrap').hidden)body.repeat=$('#meRep').checked;
   try{const r=await api('/api/makeups/'+mkEdit.id,{method:'PUT',body});mks=mks.map(m=>m.id===r.id?r:m);renderMk();close('ovMk');toast('고쳤습니다. 캘린더에도 반영됩니다.')}catch(er){fail(er)}});
 /* 캘린더 연동 */
