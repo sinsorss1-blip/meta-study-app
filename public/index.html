@@ -112,6 +112,7 @@ h2{font-size:20px;margin:0;font-weight:800}
     </div>
     <div id="clsView" hidden>
       <div class="vh"><h2>반 선택</h2><select id="clsSortSel" aria-label="반 정렬" style="width:auto;min-height:40px"><option value="day">요일·시간순</option><option value="name">과목명순</option><option value="startNew">개강일 최근순</option><option value="startOld">개강일 오래된순</option></select></div>
+      <div class="seg" id="clsDay" role="group" aria-label="요일별 보기" style="margin:0 0 10px;flex-wrap:wrap"></div>
       <p class="small" style="margin:0 0 10px">반 공통 내용(과목·진도·학습 내용·다음 과제)은 한 번만 쓰고, 학생마다 출결·과제·점수·코멘트만 고르면 됩니다.</p>
       <div id="cList" class="list"></div>
     </div>
@@ -807,10 +808,21 @@ function renderClasses(){
   const reg=new Set(classes.filter(c=>isAdm()||(c.teacherIds||[]).includes(me.tid)||(c.assistantIds||[]).includes(me.tid)).map(c=>c.name));/* 강사는 본인 담당 수업만, 수업 정보에 없는(종강 등) 수업은 뺌 */
   const limit=!isAdm()||classes.length>0;
   for(const s of students.filter(isActive)){const ks=clsList(s).filter(k=>!limit||reg.has(k));if(!ks.length){none++;continue}for(const k of ks){if(!g.has(k))g.set(k,[]);g.get(k).push(s)}}
-  const l=[...g.entries()].sort((a,b)=>clsSortBy(clsSortMode)(a[0],b[0]));
-  $('#cList').innerHTML=(l.length?l.map(([k,ss])=>`<button class="item" data-act="cls" data-id="${esc(k)}"><span class="av">${ss.length}</span><span class="it"><b>${esc(T.clsLabel(k))}</b><small>${esc(clsWhen(k))}${clsWhen(k)?' · ':''}${ss.length}명 · ${esc(ss.sort(byName).map(s=>s.name).slice(0,6).join(', '))}${ss.length>6?' 외':''}</small></span></button>`).join(''):'<div class="empty"><p>아직 반이 없습니다.</p><p>‘학생 관리’에서 학생마다 ‘반’ 칸을 채우면(예: 고1 물리 A반) 여기에 반별로 묶입니다.</p></div>')
+  renderClsDay();
+  const l=[...g.entries()].filter(([k])=>dayOk(k)).sort((a,b)=>clsSortBy(clsSortMode)(a[0],b[0]));
+  const head=k=>{const d=clsDays(k)[0]||'';return clsDayF===''&&clsSortMode==='day'?d:''};let lastH=null;
+  $('#cList').innerHTML=(l.length?l.map(([k,ss])=>{const h=head(k);const hh=h!==lastH&&clsDayF===''&&clsSortMode==='day'?`<h3 class="mksec" style="margin:14px 0 6px">${h?h+'요일':'요일 없음'} · ${l.filter(([x])=>(clsDays(x)[0]||'')===h).length}반</h3>`:'';lastH=h;return hh+`<button class="item" data-act="cls" data-id="${esc(k)}"><span class="av">${ss.length}</span><span class="it"><b>${esc(T.clsLabel(k))}</b><small>${esc(clsWhen(k))}${clsWhen(k)?' · ':''}${ss.length}명 · ${esc(ss.sort(byName).map(s=>s.name).slice(0,6).join(', '))}${ss.length>6?' 외':''}</small></span></button>`}).join(''):(clsDayF?`<div class="empty"><p>${clsDayF==='today'?'오늘':clsDayF+'요일'} 수업이 없습니다.</p></div>`:'<div class="empty"><p>아직 반이 없습니다.</p><p>‘학생 관리’에서 학생마다 ‘반’ 칸을 채우면(예: 고1 물리 A반) 여기에 반별로 묶입니다.</p></div>'))
     +(none&&l.length?`<p class="small" style="margin-top:8px">반이 비어 있는 학생 ${none}명은 ‘학생별’에서 기록하거나, 학생 관리에서 반을 넣어 주세요.</p>`:'');
 }
+/* 요일별 보기 */
+const clsDays=n=>{const p=T.parseClass(n),c=classes.find(x=>x.name===n)||{};return [...new Set(String(p.day||c.day||'').replace(/[^월화수목금토일]/g,''))].sort((a,b)=>DAYS.indexOf(a)-DAYS.indexOf(b))};
+let clsDayF=ls.get('meta.clsDay','');
+const todayDow=()=>'일월화수목금토'[new Date().getDay()];
+const dayOk=n=>{if(!clsDayF)return true;const d=clsDayF==='today'?todayDow():clsDayF;return clsDays(n).includes(d)};
+function renderClsDay(){
+  $('#clsDay').innerHTML=[['','전체'],['today',`오늘(${todayDow()})`],...DAYS.split('').map(d=>[d,d])].map(([v,l])=>`<button type="button" data-d="${v}" aria-pressed="${clsDayF===v}" style="min-width:${v.length===1?'40px':'auto'}">${l}</button>`).join('');
+}
+$('#clsDay').addEventListener('click',e=>{const b=e.target.closest('[data-d]');if(!b)return;clsDayF=b.dataset.d;ls.set('meta.clsDay',clsDayF);renderClasses()});
 $('#clsSortSel').value=clsSortMode;$('#clsSortSel').addEventListener('change',e=>{clsSortMode=e.target.value;ls.set('meta.clsSort',clsSortMode);renderClasses()});
 $('#vsw').addEventListener('click',e=>{const b=e.target.closest('[data-vw]');if(!b)return;vw=b.dataset.vw;ls.set('meta.vw',vw);renderClasses()});
 
@@ -1287,8 +1299,9 @@ const parseCi=t=>t.split(/\r?\n/).map(l=>l.trim()).filter(Boolean).map(l=>l.spli
 function renderCi(){
   const l=classes.slice().sort((a,b)=>clsSort(a.name,b.name));
   $('#ciCnt').textContent=l.length+'개';
-  $('#ciList').innerHTML=l.length?l.map(c=>{const n=allStudents.filter(s=>(s.roster||'study')==='study'&&isActive(s)&&T.classesOf(s).includes(c.name)).length;
-    return `<div class="trow"><input type="checkbox" data-cisel="${esc(c.id)}" aria-label="선택" style="width:22px;height:22px;accent-color:var(--hot)"><b>${esc(T.clsLabel(c.name))}</b><span class="small">${esc(clsWhen(c.name))}</span><span class="tag">${esc(ciTeachers(c)||'담당 없음')}</span><button class="btn" data-ciasst="${esc(c.id)}" style="min-height:36px;padding:0 10px">${ciAssts(c)?'조교 '+esc(ciAssts(c)):'조교 지정'}</button><span class="small">학생 ${n}명</span><button class="btn" data-ci="${esc(c.id)}">삭제</button></div>`}).join(''):'<p class="empty">아직 등록된 수업이 없습니다.</p>';
+  let lastD=null;
+  $('#ciList').innerHTML=l.length?l.map(c=>{const d=clsDays(c.name)[0]||'';const hd=d!==lastD?`<h3 class="mksec" style="margin:12px 0 4px">${d?d+'요일':'요일 없음'}</h3>`:'';lastD=d;const n=allStudents.filter(s=>(s.roster||'study')==='study'&&isActive(s)&&T.classesOf(s).includes(c.name)).length;
+    return hd+`<div class="trow"><input type="checkbox" data-cisel="${esc(c.id)}" aria-label="선택" style="width:22px;height:22px;accent-color:var(--hot)"><b>${esc(T.clsLabel(c.name))}</b><span class="small">${esc(clsWhen(c.name))}</span><span class="tag">${esc(ciTeachers(c)||'담당 없음')}</span><button class="btn" data-ciasst="${esc(c.id)}" style="min-height:36px;padding:0 10px">${ciAssts(c)?'조교 '+esc(ciAssts(c)):'조교 지정'}</button><span class="small">학생 ${n}명</span><button class="btn" data-ci="${esc(c.id)}">삭제</button></div>`}).join(''):'<p class="empty">아직 등록된 수업이 없습니다.</p>';
 }
 $('#ciBtn').addEventListener('click',()=>{$('#ciT').value='';$('#ciInfo').textContent='';$('#ciAll').checked=false;renderCi();open('ovCi')});
 let ciaId=null;
